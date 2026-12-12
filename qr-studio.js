@@ -1,0 +1,1391 @@
+// QR generator studio inside /admin.
+// Fully client-side: QR matrix from vendor/qrcode.js (MIT, Kazuhiko Arase),
+// rendered to canvas for PNG export and generated as vector for SVG export.
+// Design auto-saves to this browser's localStorage.
+
+(function () {
+  const canvas = document.getElementById("qr-canvas");
+  if (!canvas || typeof qrcode === "undefined") return;
+  const warningEl = document.getElementById("qr-warning");
+  const inputs = {};
+  document.querySelectorAll("[data-qr]").forEach((el) => {
+    inputs[el.getAttribute("data-qr")] = el;
+  });
+
+  const BASE = 1000; // design units; export scales from this
+
+  const DEFAULTS = {
+    preset: "card",
+    content: "",
+    ecc: "M",
+    margin: 2,
+    fg: "#000000",
+    bg: "#ffffff",
+    eyeOuter: "#000000",
+    eyeInner: "#000000",
+    gradient: false,
+    fg2: "#8b7bff",
+    gradientAngle: 45,
+    transparentBg: false,
+    moduleStyle: "square",
+    eyeStyle: "square",
+    moduleScale: 100,
+    moduleRotation: 0,
+    logoSize: 22,
+    logoPadding: 12,
+    logoBg: "#ffffff",
+    logoShape: "rounded",
+    logoClear: true,
+    logoPosX: 0,
+    logoPosY: 0,
+    logoFit: "contain",
+    logoRotation: 0,
+    logoSnap: true,
+    topText: "GODZILLA CINEGRAPH",
+    bottomText: "SCAN ME",
+    subText: "We Can Complete Your Idea",
+    font: "'Space Grotesk', sans-serif",
+    textColor: "#000000",
+    topSize: 44,
+    bottomSize: 64,
+    subSize: 30,
+    letterSpacing: 2,
+    boldText: true,
+    frame: "card",
+    frameBg: "#ffffff",
+    accent: "#8b7bff",
+    framePadding: 48,
+    frameRadius: 48,
+  };
+
+  const PRESETS = {
+    classic: {
+      fg: "#000000", bg: "#ffffff", eyeOuter: "#000000", eyeInner: "#000000",
+      gradient: false, transparentBg: false, moduleStyle: "square",
+      eyeStyle: "square", moduleScale: 100, frame: "card",
+      frameBg: "#ffffff", accent: "#000000", textColor: "#000000",
+      logoBg: "#ffffff",
+      topText: "GODZILLA CINEGRAPH", bottomText: "SCAN ME",
+      subText: "We Can Complete Your Idea",
+    },
+    "godzilla-dark": {
+      fg: "#0b0b1e", bg: "#ffffff", eyeOuter: "#265cbb", eyeInner: "#3b2273",
+      gradient: false, transparentBg: false, moduleStyle: "rounded",
+      eyeStyle: "rounded", moduleScale: 96, frame: "card",
+      frameBg: "#050510", accent: "#70a0e3", textColor: "#f5f5f7",
+      logoBg: "#ffffff",
+      topText: "GODZILLA CINEGRAPH", bottomText: "SCAN ME",
+      subText: "We Can Complete Your Idea",
+    },
+    "godzilla-iris": {
+      // Dark gradient modules on white: keeps the iris look while staying
+      // reliably scannable (light-on-dark inverted codes often fail).
+      fg: "#265cbb", fg2: "#e0218a", bg: "#ffffff",
+      eyeOuter: "#3b2273", eyeInner: "#e0218a",
+      gradient: true, gradientAngle: 45, transparentBg: false,
+      moduleStyle: "dots", eyeStyle: "circle", moduleScale: 96,
+      frame: "card", frameBg: "#000000", accent: "#8b7bff",
+      textColor: "#f5f5f7", logoBg: "#ffffff",
+      topText: "GODZILLA CINEGRAPH", bottomText: "SCAN ME",
+      subText: "We Can Complete Your Idea",
+    },
+    "minimal-light": {
+      fg: "#111111", bg: "#ffffff", eyeOuter: "#111111", eyeInner: "#111111",
+      gradient: false, transparentBg: false, moduleStyle: "dots",
+      eyeStyle: "circle", moduleScale: 90, frame: "none",
+      frameBg: "#ffffff", accent: "#111111", textColor: "#111111",
+      topText: "", bottomText: "SCAN ME", subText: "",
+      logoBg: "#ffffff",
+    },
+    "neon-night": {
+      fg: "#5ee7ff", fg2: "#ff6ac1", bg: "#050510",
+      eyeOuter: "#5ee7ff", eyeInner: "#ff6ac1",
+      gradient: true, gradientAngle: 135, transparentBg: false,
+      moduleStyle: "rounded", eyeStyle: "squircle", moduleScale: 92,
+      frame: "rounded", frameBg: "#050510", accent: "#5ee7ff",
+      textColor: "#f5f5f7", logoBg: "#050510",
+      topText: "GODZILLA CINEGRAPH", bottomText: "SCAN ME",
+      subText: "We Can Complete Your Idea",
+    },
+    "sunset-fade": {
+      fg: "#ff9a3c", fg2: "#e0218a", bg: "#fffdf6",
+      eyeOuter: "#e0218a", eyeInner: "#ff9a3c",
+      gradient: true, gradientAngle: 90, transparentBg: false,
+      moduleStyle: "dots", eyeStyle: "circle", moduleScale: 94,
+      frame: "card", frameBg: "#fffdf6", accent: "#ff9a3c",
+      textColor: "#7a2d6c", logoBg: "#fffdf6",
+      topText: "GODZILLA CINEGRAPH", bottomText: "SCAN ME",
+      subText: "We Can Complete Your Idea",
+    },
+    "gold-lux": {
+      fg: "#b8860b", fg2: "#7a5c00", bg: "#ffffff",
+      eyeOuter: "#b8860b", eyeInner: "#7a5c00",
+      gradient: true, gradientAngle: 45, transparentBg: false,
+      moduleStyle: "diamond", eyeStyle: "squircle", moduleScale: 94,
+      frame: "ticket", frameBg: "#ffffff", accent: "#b8860b",
+      textColor: "#7a5c00", logoBg: "#ffffff",
+      topText: "GODZILLA CINEGRAPH", bottomText: "SCAN ME",
+      subText: "We Can Complete Your Idea",
+    },
+  };
+
+  let logoDataUrl = null;
+  let logoImage = null;
+
+  function readState() {
+    const state = { ...DEFAULTS };
+    for (const [key, el] of Object.entries(inputs)) {
+      if (el.type === "checkbox") state[key] = el.checked;
+      else if (el.type === "range") state[key] = Number(el.value);
+      else state[key] = el.value;
+    }
+    return state;
+  }
+
+  function applyState(state) {
+    for (const [key, el] of Object.entries(inputs)) {
+      if (!(key in state)) continue;
+      if (el.type === "checkbox") el.checked = !!state[key];
+      else el.value = state[key];
+    }
+    updateRangeLabels();
+  }
+
+  function updateRangeLabels() {
+    document.querySelectorAll("[data-value-for]").forEach((el) => {
+      const input = inputs[el.getAttribute("data-value-for")];
+      if (input) el.textContent = input.value;
+    });
+  }
+
+  function presetUrl(preset) {
+    const origin = location.origin.startsWith("http")
+      ? location.origin
+      : "https://qr.godzillacinegraph.com";
+    return preset === "general" ? origin + "/" : `${origin}/${preset}`;
+  }
+
+  function save(state) {
+    try {
+      localStorage.setItem("gz_qr_design", JSON.stringify(state));
+      if (logoDataUrl) localStorage.setItem("gz_qr_logo", logoDataUrl);
+      else localStorage.removeItem("gz_qr_logo");
+    } catch (_) {}
+  }
+
+  function load() {
+    let state = { ...DEFAULTS };
+    try {
+      const saved = JSON.parse(localStorage.getItem("gz_qr_design") || "null");
+      if (saved) state = { ...state, ...saved };
+      logoDataUrl = localStorage.getItem("gz_qr_logo") || null;
+    } catch (_) {}
+    if (!state.content) state.content = presetUrl(state.preset || "card");
+    applyState(state);
+    if (logoDataUrl) setLogo(logoDataUrl, false);
+  }
+
+  function setLogo(dataUrl, rerender = true) {
+    logoDataUrl = dataUrl;
+    logoImage = null;
+    if (!dataUrl) {
+      if (rerender) render();
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      logoImage = img;
+      render();
+    };
+    img.onerror = () => {
+      logoDataUrl = null;
+      logoImage = null;
+      warningEl.textContent = "That logo image could not be loaded.";
+    };
+    img.src = dataUrl;
+  }
+
+  // ---- QR matrix ----------------------------------------------------------
+
+  function buildMatrix(state) {
+    const qr = qrcode(0, state.ecc);
+    qr.addData(state.content || " ");
+    qr.make();
+    const count = qr.getModuleCount();
+    const dark = [];
+    for (let r = 0; r < count; r++) {
+      dark.push([]);
+      for (let c = 0; c < count; c++) dark[r].push(qr.isDark(r, c));
+    }
+    return { count, dark };
+  }
+
+  function inFinder(r, c, count) {
+    return (
+      (r < 7 && c < 7) ||
+      (r < 7 && c >= count - 7) ||
+      (r >= count - 7 && c < 7)
+    );
+  }
+
+  // ---- Layout -------------------------------------------------------------
+
+  function layout(state) {
+    const p = state.framePadding;
+    const vpad = Math.round(p * 0.85);
+    const qrSize = BASE - p * 2;
+    let y = vpad;
+    const top = state.topText.trim()
+      ? { y: y + state.topSize / 2, size: state.topSize, text: state.topText }
+      : null;
+    if (top) y += state.topSize + 28;
+    const qrY = y;
+    y += qrSize;
+    let banner = null;
+    let bottom = null;
+    if (state.bottomText.trim()) {
+      if (state.frame === "banner") {
+        const h = state.bottomSize + 44;
+        banner = { x: p, y: y + 28, w: qrSize, h };
+        bottom = {
+          y: banner.y + h / 2,
+          size: state.bottomSize,
+          text: state.bottomText,
+          banner: true,
+        };
+        y = banner.y + h;
+      } else {
+        bottom = {
+          y: y + 30 + state.bottomSize / 2,
+          size: state.bottomSize,
+          text: state.bottomText,
+        };
+        y += 30 + state.bottomSize;
+      }
+    }
+    const sub = state.subText.trim()
+      ? { y: y + 22 + state.subSize / 2, size: state.subSize, text: state.subText }
+      : null;
+    if (sub) y += 22 + state.subSize;
+    const height = y + vpad;
+    return { width: BASE, height, p, qrX: p, qrY, qrSize, top, bottom, sub, banner };
+  }
+
+  function logoBox(state, lay) {
+    if (!logoDataUrl) return null;
+    const maxSize = (lay.qrSize * state.logoSize) / 100;
+    // In "contain" fit the box hugs the logo's own aspect ratio, so wide
+    // or tall logos are never cropped or stretched. "cover" uses a square.
+    let w = maxSize;
+    let h = maxSize;
+    if (state.logoFit === "contain" && logoImage && logoImage.width && logoImage.height) {
+      const ratio = logoImage.width / logoImage.height;
+      if (ratio >= 1) h = maxSize / ratio;
+      else w = maxSize * ratio;
+    }
+    const pad = state.logoPadding;
+    // Centre position plus user offset (percent of QR size), then clamp so
+    // the logo and its padding can never leave the QR area.
+    let cx = lay.qrX + lay.qrSize / 2 + (state.logoPosX / 100) * lay.qrSize;
+    let cy = lay.qrY + lay.qrSize / 2 + (state.logoPosY / 100) * lay.qrSize;
+    cx = Math.min(Math.max(cx, lay.qrX + pad + w / 2), lay.qrX + lay.qrSize - pad - w / 2);
+    cy = Math.min(Math.max(cy, lay.qrY + pad + h / 2), lay.qrY + lay.qrSize - pad - h / 2);
+    return { x: cx - w / 2, y: cy - h / 2, w, h, cx, cy, pad };
+  }
+
+  // Axis-aligned bounds of the (possibly rotated) logo, for clearing
+  // modules behind it and for overlap warnings.
+  function logoBounds(state, box) {
+    const angle = ((state.logoRotation || 0) * Math.PI) / 180;
+    const cos = Math.abs(Math.cos(angle));
+    const sin = Math.abs(Math.sin(angle));
+    const bw = (box.w + box.pad * 2) * cos + (box.h + box.pad * 2) * sin;
+    const bh = (box.w + box.pad * 2) * sin + (box.h + box.pad * 2) * cos;
+    return {
+      left: box.cx - bw / 2,
+      right: box.cx + bw / 2,
+      top: box.cy - bh / 2,
+      bottom: box.cy + bh / 2,
+    };
+  }
+
+  // ---- Canvas rendering ---------------------------------------------------
+
+  function roundRect(ctx, x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function shapePath(ctx, style, x, y, size, rotation) {
+    const angle = ((rotation || 0) * Math.PI) / 180;
+    if (angle) {
+      // Rotate around the module's own centre, then draw unrotated.
+      ctx.save();
+      ctx.translate(x + size / 2, y + size / 2);
+      ctx.rotate(angle);
+      shapePath(ctx, style, -size / 2, -size / 2, size, 0);
+      ctx.restore();
+      return;
+    }
+    if (style === "dots") {
+      ctx.beginPath();
+      ctx.arc(x + size / 2, y + size / 2, size / 2, 0, Math.PI * 2);
+    } else if (style === "diamond") {
+      ctx.beginPath();
+      ctx.moveTo(x + size / 2, y);
+      ctx.lineTo(x + size, y + size / 2);
+      ctx.lineTo(x + size / 2, y + size);
+      ctx.lineTo(x, y + size / 2);
+      ctx.closePath();
+    } else if (style === "bars") {
+      roundRect(ctx, x + size * 0.19, y, size * 0.62, size, size * 0.31);
+    } else if (style === "rounded") {
+      roundRect(ctx, x, y, size, size, size * 0.38);
+    } else if (style === "hex") {
+      const cx = x + size / 2;
+      const cy = y + size / 2;
+      const r = size / 2;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 6) + (i * Math.PI) / 3;
+        const px = cx + r * Math.cos(a);
+        const py = cy + r * Math.sin(a);
+        i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+      }
+      ctx.closePath();
+    } else if (style === "star") {
+      // Four-point star inside the module cell, sharp enough to decode.
+      const cx = x + size / 2;
+      const cy = y + size / 2;
+      const r = size / 2;
+      const k = r * 0.42;
+      ctx.beginPath();
+      ctx.moveTo(cx, y);
+      ctx.lineTo(cx + k, cy - k);
+      ctx.lineTo(x + size, cy);
+      ctx.lineTo(cx + k, cy + k);
+      ctx.lineTo(cx, y + size);
+      ctx.lineTo(cx - k, cy + k);
+      ctx.lineTo(x, cy);
+      ctx.lineTo(cx - k, cy - k);
+      ctx.closePath();
+    } else if (style === "leaf") {
+      // Two arcs bulging opposite ways — reads as a leaf.
+      ctx.beginPath();
+      ctx.moveTo(x, y + size);
+      ctx.quadraticCurveTo(x, y, x + size / 2, y);
+      ctx.quadraticCurveTo(x + size, y + size / 2, x + size, y + size);
+      ctx.closePath();
+    } else if (style === "heart") {
+      // Simplified heart fitted to the cell (top notch, round lobes).
+      const cx = x + size / 2;
+      ctx.beginPath();
+      ctx.moveTo(cx, y + size * 0.95);
+      ctx.bezierCurveTo(x - size * 0.1, y + size * 0.5, x, y + size * 0.05, cx, y + size * 0.32);
+      ctx.bezierCurveTo(x + size, y + size * 0.05, x + size * 1.1, y + size * 0.5, cx, y + size * 0.95);
+      ctx.closePath();
+    } else if (style === "cross") {
+      // Plus sign: thick arms keep the dark area high.
+      const t = size * 0.3;
+      ctx.beginPath();
+      ctx.moveTo(x + size / 2 - t, y);
+      ctx.lineTo(x + size / 2 + t, y);
+      ctx.lineTo(x + size / 2 + t, y + size / 2 - t);
+      ctx.lineTo(x + size, y + size / 2 - t);
+      ctx.lineTo(x + size, y + size / 2 + t);
+      ctx.lineTo(x + size / 2 + t, y + size / 2 + t);
+      ctx.lineTo(x + size / 2 + t, y + size);
+      ctx.lineTo(x + size / 2 - t, y + size);
+      ctx.lineTo(x + size / 2 - t, y + size / 2 + t);
+      ctx.lineTo(x, y + size / 2 + t);
+      ctx.lineTo(x, y + size / 2 - t);
+      ctx.lineTo(x + size / 2 - t, y + size / 2 - t);
+      ctx.closePath();
+    } else {
+      ctx.beginPath();
+      ctx.rect(x, y, size, size);
+    }
+  }
+
+  function eyePath(ctx, style, x, y, size, inset) {
+    const s = size - inset * 2;
+    const px = x + inset;
+    const py = y + inset;
+    if (style === "circle") {
+      ctx.beginPath();
+      ctx.arc(px + s / 2, py + s / 2, s / 2, 0, Math.PI * 2);
+    } else if (style === "leaf") {
+      // Lens/leaf outline: two mirrored arcs meeting at the corners.
+      ctx.beginPath();
+      ctx.moveTo(px, py + s);
+      ctx.quadraticCurveTo(px, py, px + s / 2, py);
+      ctx.quadraticCurveTo(px + s, py + s / 2, px + s, py + s);
+      ctx.closePath();
+    } else if (style === "rounded") {
+      roundRect(ctx, px, py, s, s, s * 0.3);
+    } else if (style === "squircle") {
+      roundRect(ctx, px, py, s, s, s * 0.42);
+    } else {
+      ctx.beginPath();
+      ctx.rect(px, py, s, s);
+    }
+  }
+
+  function luminance(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+
+  function draw(ctx, state, matrix, exportWidth) {
+    const lay = layout(state);
+    const scale = exportWidth / BASE;
+    ctx.save();
+    ctx.scale(scale, scale);
+    ctx.clearRect(0, 0, lay.width, lay.height);
+
+    // Frame / page background
+    if (state.frame !== "none") {
+      ctx.fillStyle = state.frameBg;
+      ctx.fillRect(0, 0, lay.width, lay.height);
+    } else if (!state.transparentBg) {
+      ctx.fillStyle = state.bg;
+      ctx.fillRect(0, 0, lay.width, lay.height);
+    }
+    if (state.frame === "border") {
+      ctx.strokeStyle = state.accent;
+      ctx.lineWidth = 6;
+      roundRect(ctx, 14, 14, lay.width - 28, lay.height - 28, state.frameRadius);
+      ctx.stroke();
+    } else if (state.frame === "rounded") {
+      // Full-bleed rounded card: background clipped to a big radius.
+      ctx.save();
+      ctx.clearRect(0, 0, lay.width, lay.height);
+      roundRect(ctx, 0, 0, lay.width, lay.height, state.frameRadius);
+      ctx.clip();
+      ctx.fillStyle = state.frameBg;
+      ctx.fillRect(0, 0, lay.width, lay.height);
+      ctx.strokeStyle = state.accent;
+      ctx.lineWidth = 4;
+      roundRect(ctx, 4, 4, lay.width - 8, lay.height - 8, Math.max(0, state.frameRadius - 4));
+      ctx.stroke();
+      ctx.restore();
+    } else if (state.frame === "ticket") {
+      // Ticket look: dashed accent border with side notches.
+      ctx.strokeStyle = state.accent;
+      ctx.lineWidth = 5;
+      ctx.setLineDash([16, 10]);
+      roundRect(ctx, 14, 14, lay.width - 28, lay.height - 28, state.frameRadius * 0.5);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // QR background
+    const qrRadius = ["card", "banner", "rounded", "ticket"].includes(state.frame)
+      ? state.frameRadius * 0.6
+      : 0;
+    if (!state.transparentBg) {
+      ctx.fillStyle = state.bg;
+      roundRect(ctx, lay.qrX, lay.qrY, lay.qrSize, lay.qrSize, qrRadius);
+      ctx.fill();
+    }
+
+    const { count, dark } = matrix;
+    const cell = lay.qrSize / (count + state.margin * 2);
+    const originX = lay.qrX + cell * state.margin;
+    const originY = lay.qrY + cell * state.margin;
+    const box = logoBox(state, lay);
+
+    // Module fill (solid or gradient)
+    let fill = state.fg;
+    if (state.gradient) {
+      const angle = ((state.gradientAngle - 90) * Math.PI) / 180;
+      const cx = lay.qrX + lay.qrSize / 2;
+      const cy = lay.qrY + lay.qrSize / 2;
+      const dx = Math.cos(angle) * lay.qrSize * 0.6;
+      const dy = Math.sin(angle) * lay.qrSize * 0.6;
+      const grad = ctx.createLinearGradient(cx - dx, cy - dy, cx + dx, cy + dy);
+      grad.addColorStop(0, state.fg);
+      grad.addColorStop(1, state.fg2);
+      fill = grad;
+    }
+
+    ctx.save();
+    if (qrRadius) {
+      roundRect(ctx, lay.qrX, lay.qrY, lay.qrSize, lay.qrSize, qrRadius);
+      ctx.clip();
+    }
+    ctx.fillStyle = fill;
+    const mScale = state.moduleScale / 100;
+    for (let r = 0; r < count; r++) {
+      for (let c = 0; c < count; c++) {
+        if (!dark[r][c] || inFinder(r, c, count)) continue;
+        const cx = originX + c * cell + cell / 2;
+        const cy = originY + r * cell + cell / 2;
+        if (box && state.logoClear) {
+          const b = logoBounds(state, box);
+          if (cx > b.left && cx < b.right && cy > b.top && cy < b.bottom) continue;
+        }
+        const size = cell * mScale;
+        shapePath(ctx, state.moduleStyle, cx - size / 2, cy - size / 2, size, state.moduleRotation);
+        ctx.fill();
+      }
+    }
+
+    // Eyes (finder patterns)
+    const eyePositions = [
+      [0, 0],
+      [0, count - 7],
+      [count - 7, 0],
+    ];
+    for (const [r, c] of eyePositions) {
+      const x = originX + c * cell;
+      const y = originY + r * cell;
+      const size = cell * 7;
+      ctx.fillStyle = state.eyeOuter;
+      eyePath(ctx, state.eyeStyle, x, y, size, 0);
+      ctx.fill();
+      if (state.transparentBg) {
+        ctx.save();
+        ctx.globalCompositeOperation = "destination-out";
+        eyePath(ctx, state.eyeStyle, x, y, size, cell);
+        ctx.fill();
+        ctx.restore();
+      } else {
+        ctx.fillStyle = state.bg;
+        eyePath(ctx, state.eyeStyle, x, y, size, cell);
+        ctx.fill();
+      }
+      ctx.fillStyle = state.eyeInner;
+      eyePath(ctx, state.eyeStyle, x, y, size, cell * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Logo (positioned, optionally rotated, contain or cover fit)
+    if (box && logoImage) {
+      ctx.save();
+      ctx.translate(box.cx, box.cy);
+      ctx.rotate(((state.logoRotation || 0) * Math.PI) / 180);
+      const bw = box.w + box.pad * 2;
+      const bh = box.h + box.pad * 2;
+      ctx.fillStyle = state.logoBg;
+      if (state.logoShape === "circle") {
+        ctx.beginPath();
+        ctx.ellipse(0, 0, bw / 2, bh / 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        roundRect(ctx, -bw / 2, -bh / 2, bw, bh,
+          state.logoShape === "rounded" ? Math.min(bw, bh) * 0.18 : 0);
+        ctx.fill();
+      }
+      ctx.save();
+      if (state.logoShape === "circle") {
+        ctx.beginPath();
+        ctx.ellipse(0, 0, box.w / 2, box.h / 2, 0, 0, Math.PI * 2);
+        ctx.clip();
+      } else if (state.logoShape === "rounded") {
+        roundRect(ctx, -box.w / 2, -box.h / 2, box.w, box.h,
+          Math.min(box.w, box.h) * 0.14);
+        ctx.clip();
+      }
+      const ratio = state.logoFit === "cover"
+        ? Math.max(box.w / logoImage.width, box.h / logoImage.height)
+        : Math.min(box.w / logoImage.width, box.h / logoImage.height);
+      const w = logoImage.width * ratio;
+      const h = logoImage.height * ratio;
+      ctx.drawImage(logoImage, -w / 2, -h / 2, w, h);
+      ctx.restore();
+      ctx.restore();
+    }
+
+    // Banner
+    if (lay.banner) {
+      ctx.fillStyle = state.accent;
+      roundRect(ctx, lay.banner.x, lay.banner.y, lay.banner.w, lay.banner.h, lay.banner.h / 2);
+      ctx.fill();
+    }
+
+    // Text
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    try { ctx.letterSpacing = `${state.letterSpacing}px`; } catch (_) {}
+    const weight = state.boldText ? "700" : "400";
+    for (const item of [lay.top, lay.bottom, lay.sub]) {
+      if (!item) continue;
+      ctx.font = `${weight} ${item.size}px ${state.font}`;
+      ctx.fillStyle = item.banner
+        ? luminance(state.accent) > 0.35 ? "#000000" : "#ffffff"
+        : state.textColor;
+      ctx.fillText(item.text, lay.width / 2, item.y, lay.width - lay.p * 2);
+    }
+    ctx.restore();
+    return lay;
+  }
+
+  // ---- SVG rendering ------------------------------------------------------
+
+  function escXml(s) {
+    return String(s)
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;");
+  }
+
+  function moduleSvg(style, x, y, size, fill, rotation) {
+    const f = `fill="${fill}"`;
+    const cx = x + size / 2;
+    const cy = y + size / 2;
+    const rot = rotation
+      ? ` transform="rotate(${rotation} ${cx} ${cy})"`
+      : "";
+    if (style === "dots")
+      return `<circle cx="${cx}" cy="${cy}" r="${size / 2}" ${f}/>`;
+    if (style === "diamond")
+      return `<polygon points="${cx},${y} ${x + size},${cy} ${cx},${y + size} ${x},${cy}" ${f}/>`;
+    if (style === "bars")
+      return `<rect x="${x + size * 0.19}" y="${y}" width="${size * 0.62}" height="${size}" rx="${size * 0.31}" ${f}/>`;
+    if (style === "rounded")
+      return `<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${size * 0.38}" ${f}/>`;
+    if (style === "hex") {
+      const r = size / 2;
+      const pts = [0, 1, 2, 3, 4, 5]
+        .map((i) => {
+          const a = Math.PI / 6 + (i * Math.PI) / 3;
+          return `${cx + r * Math.cos(a)},${cy + r * Math.sin(a)}`;
+        })
+        .join(" ");
+      return `<polygon points="${pts}" ${f}/>`;
+    }
+    if (style === "star") {
+      const r = size / 2;
+      const k = r * 0.42;
+      return `<polygon points="${cx},${y} ${cx + k},${cy - k} ${x + size},${cy} ${cx + k},${cy + k} ${cx},${y + size} ${cx - k},${cy + k} ${x},${cy} ${cx - k},${cy - k}" ${f}/>`;
+    }
+    if (style === "leaf")
+      return `<path d="M ${x},${y + size} Q ${x},${y} ${cx},${y} Q ${x + size},${cy} ${x + size},${y + size} Z" ${f}${rot}/>`;
+    if (style === "heart")
+      return `<path d="M ${cx},${y + size * 0.95} C ${x - size * 0.1},${y + size * 0.5} ${x},${y + size * 0.05} ${cx},${y + size * 0.32} C ${x + size},${y + size * 0.05} ${x + size * 1.1},${y + size * 0.5} ${cx},${y + size * 0.95} Z" ${f}${rot}/>`;
+    if (style === "cross") {
+      const t = size * 0.3;
+      const p = (a, b) => `${a},${b}`;
+      return `<polygon points="${p(cx - t, y)} ${p(cx + t, y)} ${p(cx + t, cy - t)} ${p(x + size, cy - t)} ${p(x + size, cy + t)} ${p(cx + t, cy + t)} ${p(cx + t, y + size)} ${p(cx - t, y + size)} ${p(cx - t, cy + t)} ${p(x, cy + t)} ${p(x, cy - t)} ${p(cx - t, cy - t)}" ${f}/>`;
+    }
+    return `<rect x="${x}" y="${y}" width="${size}" height="${size}"${rot} ${f}/>`;
+  }
+
+  function eyeSvg(style, x, y, size, inset, fill) {
+    const s = size - inset * 2;
+    const px = x + inset;
+    const py = y + inset;
+    if (style === "circle")
+      return `<circle cx="${px + s / 2}" cy="${py + s / 2}" r="${s / 2}" fill="${fill}"/>`;
+    if (style === "leaf")
+      return `<path d="M ${px},${py + s} Q ${px},${py} ${px + s / 2},${py} Q ${px + s},${py + s / 2} ${px + s},${py + s} Z" fill="${fill}"/>`;
+    const rx = style === "rounded" ? s * 0.3 : style === "squircle" ? s * 0.42 : 0;
+    return `<rect x="${px}" y="${py}" width="${s}" height="${s}" rx="${rx}" fill="${fill}"/>`;
+  }
+
+  function buildSvg(state, matrix) {
+    const lay = layout(state);
+    const { count, dark } = matrix;
+    const cell = lay.qrSize / (count + state.margin * 2);
+    const originX = lay.qrX + cell * state.margin;
+    const originY = lay.qrY + cell * state.margin;
+    const box = logoBox(state, lay);
+    const parts = [];
+    parts.push(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${lay.width} ${lay.height}" width="${lay.width}" height="${lay.height}">`
+    );
+    if (state.gradient) {
+      const angle = ((state.gradientAngle - 90) * Math.PI) / 180;
+      const cx = lay.qrX + lay.qrSize / 2;
+      const cy = lay.qrY + lay.qrSize / 2;
+      const dx = Math.cos(angle) * lay.qrSize * 0.6;
+      const dy = Math.sin(angle) * lay.qrSize * 0.6;
+      parts.push(
+        `<defs><linearGradient id="qrg" gradientUnits="userSpaceOnUse" x1="${cx - dx}" y1="${cy - dy}" x2="${cx + dx}" y2="${cy + dy}">` +
+          `<stop offset="0" stop-color="${state.fg}"/><stop offset="1" stop-color="${state.fg2}"/>` +
+          `</linearGradient></defs>`
+      );
+    }
+    if (state.frame !== "none" && state.frame !== "rounded") {
+      parts.push(`<rect width="${lay.width}" height="${lay.height}" fill="${state.frameBg}"/>`);
+    } else if (state.frame === "rounded") {
+      parts.push(
+        `<clipPath id="frameClip"><rect width="${lay.width}" height="${lay.height}" rx="${state.frameRadius}"/></clipPath>` +
+        `<g clip-path="url(#frameClip)"><rect width="${lay.width}" height="${lay.height}" fill="${state.frameBg}"/></g>` +
+        `<rect x="4" y="4" width="${lay.width - 8}" height="${lay.height - 8}" rx="${Math.max(0, state.frameRadius - 4)}" fill="none" stroke="${state.accent}" stroke-width="4"/>`
+      );
+    } else if (!state.transparentBg) {
+      parts.push(`<rect width="${lay.width}" height="${lay.height}" fill="${state.bg}"/>`);
+    }
+    if (state.frame === "border") {
+      parts.push(
+        `<rect x="14" y="14" width="${lay.width - 28}" height="${lay.height - 28}" rx="${state.frameRadius}" fill="none" stroke="${state.accent}" stroke-width="6"/>`
+      );
+    } else if (state.frame === "ticket") {
+      parts.push(
+        `<rect x="14" y="14" width="${lay.width - 28}" height="${lay.height - 28}" rx="${state.frameRadius * 0.5}" fill="none" stroke="${state.accent}" stroke-width="5" stroke-dasharray="16 10"/>`
+      );
+    }
+    const qrRadius = ["card", "banner", "rounded", "ticket"].includes(state.frame)
+      ? state.frameRadius * 0.6
+      : 0;
+    if (!state.transparentBg) {
+      parts.push(
+        `<rect x="${lay.qrX}" y="${lay.qrY}" width="${lay.qrSize}" height="${lay.qrSize}" rx="${qrRadius}" fill="${state.bg}"/>`
+      );
+    }
+    const fill = state.gradient ? "url(#qrg)" : state.fg;
+    const mScale = state.moduleScale / 100;
+    for (let r = 0; r < count; r++) {
+      for (let c = 0; c < count; c++) {
+        if (!dark[r][c] || inFinder(r, c, count)) continue;
+        const cx = originX + c * cell + cell / 2;
+        const cy = originY + r * cell + cell / 2;
+        if (box && state.logoClear) {
+          const b = logoBounds(state, box);
+          if (cx > b.left && cx < b.right && cy > b.top && cy < b.bottom) continue;
+        }
+        const size = cell * mScale;
+        parts.push(moduleSvg(state.moduleStyle, cx - size / 2, cy - size / 2, size, fill, state.moduleRotation));
+      }
+    }
+    for (const [r, c] of [[0, 0], [0, count - 7], [count - 7, 0]]) {
+      const x = originX + c * cell;
+      const y = originY + r * cell;
+      const size = cell * 7;
+      parts.push(eyeSvg(state.eyeStyle, x, y, size, 0, state.eyeOuter));
+      if (!state.transparentBg)
+        parts.push(eyeSvg(state.eyeStyle, x, y, size, cell, state.bg));
+      parts.push(eyeSvg(state.eyeStyle, x, y, size, cell * 2, state.eyeInner));
+    }
+    if (box && logoDataUrl) {
+      const bw = box.w + box.pad * 2;
+      const bh = box.h + box.pad * 2;
+      const rotate = state.logoRotation
+        ? ` transform="rotate(${state.logoRotation} ${box.cx} ${box.cy})"`
+        : "";
+      parts.push(`<g${rotate}>`);
+      if (state.logoShape === "circle") {
+        parts.push(`<ellipse cx="${box.cx}" cy="${box.cy}" rx="${bw / 2}" ry="${bh / 2}" fill="${state.logoBg}"/>`);
+      } else {
+        const rx = state.logoShape === "rounded" ? Math.min(bw, bh) * 0.18 : 0;
+        parts.push(`<rect x="${box.cx - bw / 2}" y="${box.cy - bh / 2}" width="${bw}" height="${bh}" rx="${rx}" fill="${state.logoBg}"/>`);
+      }
+      const par = state.logoFit === "cover" ? "xMidYMid slice" : "xMidYMid meet";
+      parts.push(
+        `<image href="${logoDataUrl}" x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" preserveAspectRatio="${par}"/>`
+      );
+      parts.push("</g>");
+    }
+    if (lay.banner) {
+      parts.push(
+        `<rect x="${lay.banner.x}" y="${lay.banner.y}" width="${lay.banner.w}" height="${lay.banner.h}" rx="${lay.banner.h / 2}" fill="${state.accent}"/>`
+      );
+    }
+    const weight = state.boldText ? "700" : "400";
+    for (const item of [lay.top, lay.bottom, lay.sub]) {
+      if (!item) continue;
+      const color = item.banner
+        ? luminance(state.accent) > 0.35 ? "#000000" : "#ffffff"
+        : state.textColor;
+      parts.push(
+        `<text x="${lay.width / 2}" y="${item.y}" text-anchor="middle" dominant-baseline="central" ` +
+          `font-family="${escXml(state.font)}" font-size="${item.size}" font-weight="${weight}" ` +
+          `letter-spacing="${state.letterSpacing}" fill="${color}">${escXml(item.text)}</text>`
+      );
+    }
+    parts.push("</svg>");
+    return parts.join("\n");
+  }
+
+  // ---- Render + warnings --------------------------------------------------
+
+  let currentMatrix = null;
+  let currentState = null;
+
+  function warnings(state, matrix) {
+    const list = [];
+    const ratio = (a, b) => {
+      const [hi, lo] = [Math.max(a, b), Math.min(a, b)];
+      return (hi + 0.05) / (lo + 0.05);
+    };
+    if (!state.transparentBg) {
+      const bgL = luminance(state.bg);
+      const fgRatio = Math.min(
+        ratio(luminance(state.fg), bgL),
+        state.gradient ? ratio(luminance(state.fg2), bgL) : Infinity
+      );
+      if (fgRatio < 3)
+        list.push("Low contrast between modules and background — some phones may not scan this.");
+      if (luminance(state.fg) > bgL)
+        list.push("Light modules on a dark background (inverted) — most phones scan it, older ones may not.");
+    }
+    if (state.margin < 2)
+      list.push("Quiet zone under 2 modules — scanners need white space around the code.");
+    if (logoDataUrl && state.logoSize > 28)
+      list.push("Logo over 28% of the code — use error correction H and test-scan carefully.");
+    if (logoDataUrl && state.ecc !== "H")
+      list.push("Tip: set error correction to H when using a logo.");
+    if (logoDataUrl && matrix) {
+      const lay = layout(state);
+      const box = logoBox(state, lay);
+      if (box) {
+        const b = logoBounds(state, box);
+        const cell = lay.qrSize / (matrix.count + state.margin * 2);
+        const ox = lay.qrX + cell * state.margin;
+        const oy = lay.qrY + cell * state.margin;
+        const eye = cell * 7;
+        const eyes = [
+          [ox, oy], [ox + cell * (matrix.count - 7), oy],
+          [ox, oy + cell * (matrix.count - 7)],
+        ];
+        const hitsEye = eyes.some(([ex, ey]) =>
+          b.left < ex + eye && b.right > ex && b.top < ey + eye && b.bottom > ey);
+        if (hitsEye)
+          list.push("Logo overlaps a corner eye pattern — scanners need those clear. Move it toward the centre.");
+        if (Math.abs(state.logoPosX) > 12 || Math.abs(state.logoPosY) > 12)
+          list.push("Logo is well off-centre — centre placement scans most reliably.");
+      }
+    }
+    return list;
+  }
+
+  function render() {
+    const state = readState();
+    currentState = state;
+    updateRangeLabels();
+    save(state);
+    let matrix;
+    try {
+      matrix = buildMatrix(state);
+    } catch (err) {
+      warningEl.textContent =
+        "That content is too long for a QR code at this error-correction level. Shorten it or lower the level.";
+      return;
+    }
+    currentMatrix = matrix;
+    const lay = layout(state);
+    canvas.width = 1000;
+    canvas.height = Math.round((1000 * lay.height) / lay.width);
+    draw(canvas.getContext("2d"), state, matrix, 1000);
+    canvas.style.cursor = logoDataUrl ? "grab" : "";
+    canvas.style.touchAction = logoDataUrl ? "none" : "";
+    warningEl.textContent = warnings(state, matrix).join(" ");
+  }
+
+  // ---- Events -------------------------------------------------------------
+  // (input bindings with undo snapshots live further below, after the
+  //  undo stack is declared.)
+
+  document.getElementById("qr-logo-file").addEventListener("change", (event) => {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result);
+      if (inputs.ecc.value !== "H") inputs.ecc.value = "H";
+      if (file.type === "image/svg+xml") {
+        setLogo(dataUrl);
+        return;
+      }
+      // Downscale large raster logos to max 512px so the saved design
+      // stays small enough for the database.
+      const img = new Image();
+      img.onload = () => {
+        const max = 512;
+        if (img.width <= max && img.height <= max) {
+          setLogo(dataUrl);
+          return;
+        }
+        const scale = max / Math.max(img.width, img.height);
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.width * scale);
+        c.height = Math.round(img.height * scale);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        setLogo(c.toDataURL("image/png"));
+      };
+      img.onerror = () => setLogo(dataUrl);
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+  });
+
+  document.getElementById("qr-logo-remove").addEventListener("click", () => {
+    document.getElementById("qr-logo-file").value = "";
+    setLogo(null);
+    save(readState());
+  });
+
+  function filename(ext) {
+    const slugEl = document.getElementById("qr-slug");
+    const slug = slugEl && slugEl.value.trim();
+    const name = slug || (currentState && currentState.preset) || "custom";
+    return `godzilla-qr-${name}.${ext}`;
+  }
+
+  function download(blob, name) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  document.getElementById("qr-download-png").addEventListener("click", () => {
+    if (!currentMatrix) return;
+    const size = Number(document.getElementById("qr-export-size").value);
+    const lay = layout(currentState);
+    const out = document.createElement("canvas");
+    out.width = size;
+    out.height = Math.round((size * lay.height) / lay.width);
+    draw(out.getContext("2d"), currentState, currentMatrix, size);
+    out.toBlob((blob) => blob && download(blob, filename("png")), "image/png");
+  });
+
+  document.getElementById("qr-download-svg").addEventListener("click", () => {
+    if (!currentMatrix) return;
+    const svg = buildSvg(currentState, currentMatrix);
+    download(new Blob([svg], { type: "image/svg+xml" }), filename("svg"));
+  });
+
+  // ---- Design file: export / import / undo / randomize --------------------
+
+  const DESIGN_VERSION = 2;
+
+  function designJson() {
+    return JSON.stringify(
+      {
+        app: "godzilla-qr",
+        version: DESIGN_VERSION,
+        design: readState(),
+        logo: logoDataUrl || null,
+      },
+      null,
+      2
+    );
+  }
+
+  document.getElementById("qr-export-json").addEventListener("click", () => {
+    const blob = new Blob([designJson()], { type: "application/json" });
+    download(blob, `${filename("design")}.json`);
+  });
+
+  document.getElementById("qr-import-json").addEventListener("change", (event) => {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        if (!parsed || typeof parsed !== "object" || !parsed.design) {
+          warningEl.textContent = "That file is not a Godzilla QR design file.";
+          return;
+        }
+        const state = { ...DEFAULTS, ...parsed.design };
+        applyState(state);
+        setLogo(parsed.logo || null);
+        render();
+        warningEl.textContent = "";
+      } catch (_) {
+        warningEl.textContent = "Could not read that design file — is it valid JSON?";
+      }
+    };
+    reader.readAsText(file);
+    event.target.value = "";
+  });
+
+  // Undo: snapshot the state before each user edit, newest-first.
+  const undoStack = [];
+  const UNDO_MAX = 40;
+  let lastSnapshot = null;
+  function pushUndo() {
+    const snap = JSON.stringify(readState());
+    if (snap === lastSnapshot) return;
+    if (lastSnapshot !== null) undoStack.push(lastSnapshot);
+    if (undoStack.length > UNDO_MAX) undoStack.shift();
+    lastSnapshot = snap;
+  }
+  document.getElementById("qr-undo").addEventListener("click", () => {
+    if (!undoStack.length) {
+      warningEl.textContent = "Nothing to undo yet.";
+      return;
+    }
+    const snap = undoStack.pop();
+    applyState(JSON.parse(snap));
+    lastSnapshot = snap;
+    render();
+  });
+
+  // Randomize: a sane, always-scannable look (dark modules, light bg).
+  const PALETTE = [
+    ["#000000", "#000000"], ["#0b0b1e", "#265cbb"], ["#265cbb", "#e0218a"],
+    ["#0f4c5c", "#5ee7ff"], ["#3b2273", "#8b7bff"], ["#7a2d6c", "#ff6ac1"],
+    ["#1a3c00", "#b8860b"], ["#8b2500", "#ff9a3c"],
+  ];
+  const STYLES = ["square", "rounded", "dots", "diamond", "bars", "hex", "leaf"];
+  const EYES = ["square", "rounded", "circle", "squircle", "leaf"];
+  document.getElementById("qr-randomize").addEventListener("click", () => {
+    pushUndo();
+    const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+    const [fg, fg2] = pick(PALETTE);
+    const state = {
+      ...readState(),
+      fg,
+      fg2,
+      bg: "#ffffff",
+      eyeOuter: fg,
+      eyeInner: Math.random() < 0.5 ? fg : fg2,
+      gradient: Math.random() < 0.5,
+      gradientAngle: Math.floor(Math.random() * 72) * 5,
+      moduleStyle: pick(STYLES),
+      eyeStyle: pick(EYES),
+      moduleScale: 85 + Math.floor(Math.random() * 15),
+      moduleRotation: 0,
+      textColor: "#000000",
+      frameBg: "#ffffff",
+      accent: fg2,
+    };
+    applyState(state);
+    render();
+  });
+
+  // Wrap every user input so undo can snapshot before edits.
+  for (const [key, el] of Object.entries(inputs)) {
+    el.addEventListener("input", () => {
+      pushUndo();
+      if (key === "preset") {
+        if (el.value !== "custom") inputs.content.value = presetUrl(el.value);
+      } else if (key === "content") {
+        inputs.preset.value = "custom";
+      }
+      render();
+    });
+    el.addEventListener("change", pushUndo);
+  }
+  document.querySelectorAll("#qr-presets [data-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      pushUndo();
+      const state = { ...readState(), ...PRESETS[btn.getAttribute("data-preset")] };
+      applyState(state);
+      render();
+    });
+  });
+  document.getElementById("qr-reset").addEventListener("click", () => {
+    pushUndo();
+    const state = { ...DEFAULTS, content: presetUrl(DEFAULTS.preset) };
+    applyState(state);
+    setLogo(null, false);
+    render();
+  });
+
+  // Drag the logo directly on the preview to position it.
+  let dragging = null;
+  function canvasPoint(event) {
+    const rect = canvas.getBoundingClientRect();
+    const state = currentState || readState();
+    const lay = layout(state);
+    return {
+      x: ((event.clientX - rect.left) / rect.width) * lay.width,
+      y: ((event.clientY - rect.top) / rect.height) * lay.height,
+      lay,
+      state,
+    };
+  }
+  canvas.addEventListener("pointerdown", (event) => {
+    if (!logoDataUrl || !currentState) return;
+    const { x, y, lay, state } = canvasPoint(event);
+    const box = logoBox(state, lay);
+    if (!box) return;
+    const b = logoBounds(state, box);
+    if (x >= b.left && x <= b.right && y >= b.top && y <= b.bottom) {
+      dragging = { dx: x - box.cx, dy: y - box.cy };
+      canvas.setPointerCapture(event.pointerId);
+      canvas.style.cursor = "grabbing";
+      event.preventDefault();
+    }
+  });
+  canvas.addEventListener("pointermove", (event) => {
+    if (!dragging) return;
+    const { x, y, lay, state } = canvasPoint(event);
+    let posX = (((x - dragging.dx) - (lay.qrX + lay.qrSize / 2)) / lay.qrSize) * 100;
+    let posY = (((y - dragging.dy) - (lay.qrY + lay.qrSize / 2)) / lay.qrSize) * 100;
+    if (state.logoSnap) {
+      if (Math.abs(posX) < 1.5) posX = 0;
+      if (Math.abs(posY) < 1.5) posY = 0;
+    }
+    inputs.logoPosX.value = Math.round(Math.max(-40, Math.min(40, posX)));
+    inputs.logoPosY.value = Math.round(Math.max(-40, Math.min(40, posY)));
+    render();
+  });
+  const endDrag = () => {
+    dragging = null;
+    canvas.style.cursor = logoDataUrl ? "grab" : "";
+  };
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", endDrag);
+  canvas.addEventListener("dblclick", () => {
+    inputs.logoPosX.value = 0;
+    inputs.logoPosY.value = 0;
+    render();
+  });
+
+  // Position preset buttons (centre / edges), clamped inside the QR area.
+  document.querySelectorAll("[data-logo-pos]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const state = readState();
+      const max = Math.max(0, 48 - state.logoSize / 2);
+      const pos = btn.getAttribute("data-logo-pos");
+      const map = {
+        center: [0, 0],
+        top: [0, -max],
+        bottom: [0, max],
+        left: [-max, 0],
+        right: [max, 0],
+      };
+      const [px, py] = map[pos] || [0, 0];
+      inputs.logoPosX.value = Math.round(px);
+      inputs.logoPosY.value = Math.round(py);
+      render();
+    });
+  });
+
+
+  // ---- Named, saved QR codes (tracked separately by slug) ----------------
+
+  const nameEl = document.getElementById("qr-name");
+  const slugEl = document.getElementById("qr-slug");
+  const destinationEl = document.getElementById("qr-destination");
+  const saveStatusEl = document.getElementById("qr-save-status");
+  const savedTable = document.getElementById("saved-qr-table");
+  let currentQrId = null;
+  let slugTouched = false;
+  let savedQrs = [];
+
+  function slugify(text) {
+    return String(text || "")
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 64);
+  }
+
+  function trackingUrl(slug) {
+    const origin = location.origin.startsWith("http")
+      ? location.origin
+      : "https://qr.godzillacinegraph.com";
+    return `${origin}/q/${slug}`;
+  }
+
+  function escHtml(value) {
+    return String(value ?? "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;");
+  }
+
+  function fmtDate(iso) {
+    if (!iso) return "—";
+    return new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Colombo",
+      day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: true,
+    }).format(new Date(iso));
+  }
+
+  function renderSavedList() {
+    const query = (document.getElementById("qr-search").value || "").toLowerCase();
+    const rows = savedQrs.filter(
+      (q) =>
+        !query ||
+        q.name.toLowerCase().includes(query) ||
+        q.slug.toLowerCase().includes(query)
+    );
+    savedTable.innerHTML =
+      "<thead><tr><th>Name</th><th>Tracking link</th><th>Scans</th><th>Unique</th>" +
+      "<th>Clicks</th><th>Last scan</th><th></th></tr></thead><tbody>" +
+      (rows.length
+        ? rows
+            .map(
+              (q) => `<tr>
+                <td class="wrap"><b>${escHtml(q.name)}</b>${q.id === currentQrId ? ' <span class="muted">(editing)</span>' : ""}</td>
+                <td>/q/${escHtml(q.slug)}</td>
+                <td>${escHtml(q.scans)}</td>
+                <td>${escHtml(q.unique_visitors)}</td>
+                <td>${escHtml(q.clicks)}</td>
+                <td>${escHtml(fmtDate(q.last_scan_at))}</td>
+                <td>
+                  <button class="btn ghost small" type="button" data-qr-load="${q.id}">Load</button>
+                  <button class="btn ghost small" type="button" data-qr-duplicate="${q.id}">Duplicate</button>
+                  <button class="btn ghost small" type="button" data-qr-copy="${escHtml(q.slug)}">Copy link</button>
+                  <button class="btn ghost small danger" type="button" data-qr-delete="${q.id}">Delete</button>
+                </td>
+              </tr>`
+            )
+            .join("")
+        : `<tr><td colspan="7" class="muted">No saved QR codes yet. Design one below, name it, and save it.</td></tr>`) +
+      "</tbody>";
+  }
+
+  async function loadSavedQrs() {
+    try {
+      const res = await fetch("/api/admin/qrs");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        saveStatusEl.textContent =
+          data.error || "Saved QR codes unavailable until the database is connected.";
+        savedQrs = [];
+        renderSavedList();
+        return;
+      }
+      savedQrs = data.qrs || [];
+      renderSavedList();
+    } catch (_) {
+      saveStatusEl.textContent = "Saved QR codes unavailable until the database is connected.";
+    }
+  }
+
+  function loadSavedQr(qr, asDuplicate) {
+    const design = { ...DEFAULTS, ...(qr.design || {}) };
+    currentQrId = asDuplicate ? null : qr.id;
+    nameEl.value = asDuplicate ? `${qr.name} copy` : qr.name;
+    slugEl.value = asDuplicate ? `${qr.slug}-copy`.slice(0, 64) : qr.slug;
+    slugTouched = true;
+    destinationEl.value = qr.destination || "";
+    design.preset = "custom";
+    design.content = trackingUrl(slugEl.value);
+    applyState(design);
+    setLogo(qr.logo_data_url || null, false);
+    saveStatusEl.textContent = asDuplicate
+      ? "Duplicated — rename it, then Save QR to track it separately."
+      : `Loaded "${qr.name}". Its scans are tracked as /q/${qr.slug}.`;
+    render();
+    renderSavedList();
+  }
+
+  nameEl.addEventListener("input", () => {
+    if (!slugTouched) slugEl.value = slugify(nameEl.value);
+  });
+  slugEl.addEventListener("input", () => {
+    slugTouched = true;
+    slugEl.value = slugify(slugEl.value);
+  });
+  document.getElementById("qr-search").addEventListener("input", renderSavedList);
+
+  document.getElementById("qr-new").addEventListener("click", () => {
+    currentQrId = null;
+    nameEl.value = "";
+    slugEl.value = "";
+    destinationEl.value = "";
+    slugTouched = false;
+    saveStatusEl.textContent = "New QR — name it, design it, then Save QR.";
+    renderSavedList();
+    nameEl.focus();
+  });
+
+  document.getElementById("qr-save").addEventListener("click", async () => {
+    const name = nameEl.value.trim();
+    const slug = slugify(slugEl.value || name);
+    slugEl.value = slug;
+    if (!name) {
+      saveStatusEl.textContent = "Give this QR a name first, e.g. Kandy shop counter.";
+      nameEl.focus();
+      return;
+    }
+    if (!slug) {
+      saveStatusEl.textContent = "Slug cannot be empty.";
+      return;
+    }
+    // The printed QR encodes the tracking link, so scans land under this name.
+    inputs.preset.value = "custom";
+    inputs.content.value = trackingUrl(slug);
+    render();
+    saveStatusEl.textContent = "Saving…";
+    try {
+      const res = await fetch("/api/admin/qrs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: currentQrId,
+          name,
+          slug,
+          destination: destinationEl.value.trim(),
+          design: readState(),
+          logoDataUrl,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        saveStatusEl.textContent = data.error || "Could not save this QR.";
+        return;
+      }
+      currentQrId = data.qr.id;
+      saveStatusEl.textContent =
+        `Saved "${data.qr.name}". Download the PNG/SVG below — scans of /q/${data.qr.slug} ` +
+        "will show under this name in the stats.";
+      loadSavedQrs();
+    } catch (_) {
+      saveStatusEl.textContent = "Could not save — check the database connection.";
+    }
+  });
+
+  savedTable.addEventListener("click", async (event) => {
+    const loadBtn = event.target.closest("[data-qr-load]");
+    const dupBtn = event.target.closest("[data-qr-duplicate]");
+    const copyBtn = event.target.closest("[data-qr-copy]");
+    const deleteBtn = event.target.closest("[data-qr-delete]");
+    if (loadBtn || dupBtn) {
+      const id = Number((loadBtn || dupBtn).getAttribute(loadBtn ? "data-qr-load" : "data-qr-duplicate"));
+      const qr = savedQrs.find((q) => q.id === id);
+      if (qr) loadSavedQr(qr, !!dupBtn);
+      return;
+    }
+    if (copyBtn) {
+      const link = trackingUrl(copyBtn.getAttribute("data-qr-copy"));
+      try {
+        await navigator.clipboard.writeText(link);
+        saveStatusEl.textContent = `Copied ${link}`;
+      } catch (_) {
+        saveStatusEl.textContent = link;
+      }
+      return;
+    }
+    if (deleteBtn) {
+      const id = Number(deleteBtn.getAttribute("data-qr-delete"));
+      const qr = savedQrs.find((q) => q.id === id);
+      if (!confirm(`Delete saved QR "${qr ? qr.name : id}"? Its past scans stay in the stats, but the printed code will no longer resolve to its destination.`)) return;
+      const res = await fetch("/api/admin/qrs", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        saveStatusEl.textContent = data.error || "Could not delete that QR.";
+        return;
+      }
+      if (currentQrId === id) currentQrId = null;
+      saveStatusEl.textContent = "Deleted.";
+      loadSavedQrs();
+    }
+  });
+
+  load();
+  render();
+  loadSavedQrs();
+  // Re-render once webfonts arrive so preview text uses the right font.
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(render);
+})();

@@ -1,0 +1,17 @@
+{
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
+    "@vercel/analytics": "^2.0.1",
+    "qrcode-generator": "^2.0.4"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "name": "godzilla-qr",
+  "private": true,
+  "scripts": {
+    "check": "node --check app.js && node --check admin.js && node --check api/track.js && node --check api/_lib.js && node --check api/admin/login.js && node --check api/admin/logout.js && node --check api/admin/stats.js && node --check qr-studio.js && node --check api/admin/clear.js && node --check api/admin/delete-scan.js && node --check api/admin/qrs.js && node --check api/resolve.js"
+  },
+  "type": "module",
+  "version": "1.0.0"
+}

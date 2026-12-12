@@ -1,0 +1,211 @@
+# Godzilla Cinegraph QR page + scan tracking
+
+Linktree-style contact page for QR codes, with scan tracking in Neon
+(Postgres) and a password-protected admin panel at `/admin`.
+Hosted on Vercel: static page + serverless functions in `api/`.
+
+## What gets tracked
+
+Every page load records one scan, and every button tap records a click:
+
+- Which QR code (`/card`, `/flyer`, `/poster`, `/store`, `/portfolio`,
+  `/contact`, or `/` = general)
+- Time of the scan
+- Approximate location from the IP address (city / region / country,
+  via Vercel's edge headers — no GPS, no permission prompt)
+- Device, operating system, browser (including in-app browsers)
+- Language, timezone, screen size, referrer
+- IP address
+- A random anonymous visitor ID kept in the scanner's browser
+  (only a hash is stored) so repeat scanners can be recognised
+- Which buttons they tapped (Website, WhatsApp, Email, socials)
+
+It cannot tell you a scanner's name or phone number — nobody can get
+that from a QR scan. You find out who they are when they message you.
+
+## Setup (one time)
+
+### 1. Create the Neon database
+- In Neon, create a project (or use an existing one) and copy the
+  **pooled** connection string from Connect.
+- Or in Vercel, open the project > Storage > Neon and connect it —
+  Vercel then sets the database env vars for you automatically.
+- No tables to create: the app creates `scans` and `clicks` on first use.
+
+### 2. Set env vars in Vercel
+Project > Settings > Environment Variables (Production, Preview,
+Development), then redeploy:
+
+| Name | Value |
+|---|---|
+| `DATABASE_URL` | Neon pooled connection string |
+| `ADMIN_PASSWORD` | Password for `/admin` |
+| `ADMIN_SESSION_SECRET` | Long random string (`openssl rand -hex 32`) |
+
+`NEON_DATABASE_URL` and `POSTGRES_URL` are also accepted instead of
+`DATABASE_URL`. See `.env.example`.
+
+### 3. Deploy
+- **CLI:** run `npx vercel --prod` inside this folder.
+- **GitHub:** push these files to a repository, then import it at
+  vercel.com/new. Framework preset: Other. Leave the build command empty.
+  Vercel installs `@neondatabase/serverless` from `package.json`.
+
+### 4. Use your own domain (do this before printing)
+In the Vercel project, open Settings > Domains, add
+`qr.godzillacinegraph.com`, and create the DNS record Vercel shows you.
+Point QR codes at this domain so you can change hosting later without
+reprinting.
+
+## Vercel Web Analytics
+
+`@vercel/analytics` is installed, and the public page loads it the
+plain-HTML way (`/_vercel/insights/script.js`) — the
+`@vercel/analytics/next` import is only for Next.js apps and would not
+work on this static site. Button taps are also sent as a
+`qr_button_click` custom event.
+
+One dashboard step: in Vercel, open the project > **Analytics** >
+**Enable**, then redeploy. Until then the script simply does nothing.
+The admin page is not tracked.
+
+## QR generator
+
+In `/admin`, open the **QR generator** tab (or go straight to
+`/admin#qr`). Everything is customizable with a live preview:
+
+- **Content:** pick a QR route (card, flyer, poster, store, portfolio,
+  contact, general) and the URL fills in automatically, or type any
+  custom URL/text. Error-correction level and quiet-zone size included.
+- **Presets:** Classic, Godzilla dark, Godzilla iris, Minimal light,
+  Neon night, Sunset fade, Gold lux.
+- **Colors:** module, background, eye outer/inner, gradient modules
+  (end color + angle), transparent background.
+- **Shapes:** module style (square, rounded, dots, diamond, bars, star,
+  leaf, hexagon, heart, cross), eye style (square, rounded, circle,
+  squircle, leaf), module size and module rotation.
+- **Design file:** export the whole design (colors, shapes, text, frame
+  plus logo) as a small JSON file and import it in another browser or on
+  a teammate's machine. **Undo** steps back through edits; **Randomize**
+  picks a new scannable look.
+- **Logo:** upload any image, size, padding, background color, shape
+  (rounded/square/circle), clear modules behind it. Error correction
+  switches to H automatically. Positioning is robust: drag the logo
+  directly on the preview (snaps to centre, double-click re-centres),
+  use Centre/Top/Bottom/Left/Right buttons or X/Y offset sliders, and
+  rotate it. The logo is clamped inside the QR area, wide/tall logos
+  keep their aspect ratio in Contain fit (Cover fills and may crop),
+  and you get a warning if it overlaps a corner eye pattern or sits
+  too far off-centre to scan reliably.
+- **Text & frame:** top/bottom/sub text, font, size, color, letter
+  spacing, bold; frame style (none, card, border, banner, rounded card,
+  ticket dashed border), frame and accent colors, padding, corner radius.
+- **Export:** PNG at 512–4096 px or SVG for print. The design
+  auto-saves in your browser.
+
+The generator warns about low contrast, inverted colors, a too-small
+quiet zone, and oversized logos. Always test-scan before printing.
+
+## Image QR Maker
+
+The third tab in `/admin` (**Image QR**, or `/admin#image`) turns a
+picture into a QR code, entirely in the browser:
+
+- Upload an image and the modules are sized by the picture's local
+  brightness (halftone): dark areas of the image become big dots, light
+  areas small dots, so the code resembles the picture and still decodes.
+- Controls: link/text, error correction (M/Q/H), QR version 1–14
+  (detail), contrast, brightness, dot style (square/dots/rounded), dot
+  size, invert, ink start/end colors with gradient, background and eye
+  colors, quiet zone, and image strength (how strongly the picture
+  shows through).
+- The three corner finder eyes are always drawn solid and scannable
+  (toggleable) — the biggest reliability win over naive image QRs.
+- Export as PNG (512–4096 px) or as a vector SVG for print.
+- This is a static code: the link is encoded directly, with no scan
+  tracking. Keep the ink dark and the background light, leave the quiet
+  zone clear, print at least 1.5 inches (4 cm) wide, and test on both
+  iPhone and Android before printing.
+
+### Named, saved QR codes (track each one)
+
+At the top of the QR generator tab, give the QR a **name** (the slug
+auto-fills, e.g. "Kandy shop counter" -> `kandy-shop-counter`), set a
+**destination**, and click **Save QR**. Saved QRs are stored in Neon
+(`saved_qrs` table: name, slug, destination, full design, logo).
+
+- A saved QR encodes `https://YOUR-DOMAIN/q/<slug>`. Every scan is
+  recorded under that slug, so the stats show it by name
+  ("Kandy shop counter (kandy-shop-counter)") in By QR code and
+  Recent scans.
+- The saved list shows per-QR scans, unique scanners, clicks, and
+  last scan time. Load, Duplicate, Copy link, or Delete any of them;
+  search by name or slug.
+- The destination is where the landing page's Website button sends
+  people (with `utm_campaign=<slug>`), so you can change it later in
+  the admin panel without reprinting the QR code.
+- Editing a loaded QR and saving updates it in place. Duplicate
+  creates a separately tracked copy. Deleting a saved QR keeps its
+  past scans in the stats, but printed copies will no longer resolve
+  to its destination.
+- Clear all scan data does not delete saved QR designs.
+
+## Admin panel
+
+Go to `https://YOUR-DOMAIN/admin`, enter `ADMIN_PASSWORD`. You get:
+
+- **Per-QR tracking:** the "Show tracking for" selector at the top lists
+  every QR code (saved ones by name, built-in ones by route) with its
+  scan count. Pick one and the whole dashboard — totals, trend, every
+  breakdown, and recent scans — filters to that QR alone. The **View**
+  button on any row in "By QR code" does the same in one click.
+- A daily **scan trend chart** (scans + unique scanners, last 7/30/90
+  days) for the selected QR or all QRs, with busiest-day summary.
+- Totals: scans, unique scanners, today / 7 days / 30 days, button
+  clicks — all for the selected QR.
+- Breakdowns by QR code (scans, unique, 24h/7d/30d, last scan), button
+  (clicks + sessions), country, city, device, operating system,
+  browser, language, and hour of day.
+- The 200 most recent scans with location, device, what they tapped,
+  and whether it was their first scan or a repeat.
+- CSV download of the recent scans, named for the selected QR.
+- Delete any single scan, or clear all scan data (double confirmation).
+
+Login lasts 7 days (HttpOnly signed cookie). To change the password,
+update `ADMIN_PASSWORD` in Vercel and redeploy.
+
+### No mock data
+
+This code never seeds sample/mock rows — the tables start empty and
+only real page loads recorded by `/api/track` appear. Bots, crawlers,
+headless test browsers, localhost visits, and `?notrack=1` visits are
+not recorded. To remove test scans you made yourself, use the
+**Delete** button on any row in Recent scans, or **Clear all scan
+data** in the stats toolbar (asks twice, then permanently truncates
+both tables).
+
+## QR links
+
+| QR code points to | Campaign in admin | Website button goes to |
+|---|---|---|
+| `https://YOUR-DOMAIN/` | general | Home |
+| `https://YOUR-DOMAIN/card` | card | Home |
+| `https://YOUR-DOMAIN/flyer` | flyer | Home |
+| `https://YOUR-DOMAIN/poster` | poster | Home |
+| `https://YOUR-DOMAIN/store` | store | Store |
+| `https://YOUR-DOMAIN/portfolio` | portfolio | Portfolio |
+| `https://YOUR-DOMAIN/contact` | contact | Contact |
+
+Add new QR routes in `ROUTES` in `app.js` and `CAMPAIGNS` in
+`api/track.js`. Contact buttons are in `index.html`.
+
+## Local testing
+
+```sh
+npm install
+cp .env.example .env.local   # fill in real values
+npx vercel dev
+```
+
+Without env vars the page still loads; tracking and admin return a
+clear "not set" error instead of breaking.
