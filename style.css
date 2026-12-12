@@ -128,6 +128,17 @@ td.wrap { white-space: normal; min-width: 160px; }
 .qr-warning.bad { color: #ff8a7a; }
 .size-fit-note { display: block; font-size: 11px; margin-top: 2px; color: #93a39b; }
 .size-fit-note.active { color: #ffd28f; }
+
+/* Image QR: drop-zone card, theme swatches */
+.imageqr-drop { display: flex; align-items: center; gap: 12px; border: 2px dashed var(--line); border-radius: 12px; padding: 10px; cursor: pointer; background: var(--bg); }
+.imageqr-drop.over { border-color: var(--accent); }
+.imageqr-drop img { width: 52px; height: 52px; object-fit: contain; background: #fff; border-radius: 8px; border: 1px solid var(--line); }
+.imageqr-drop-text b { display: block; font-weight: 500; color: var(--ink); }
+.imageqr-drop-text small { color: var(--muted); }
+.imageqr-themes { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.theme-sw { width: 36px; height: 36px; padding: 3px; border-radius: 50%; border: 2px solid var(--line); background: var(--bg); cursor: pointer; }
+.theme-sw span { display: block; width: 100%; height: 100%; border-radius: 50%; }
+.theme-sw:hover { border-color: var(--accent); }
 .qr-export { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-top: 8px; }
 .qr-hint { font-size: 12px; margin-top: 10px; }
 .qr-controls fieldset { border: 1px solid var(--line); }

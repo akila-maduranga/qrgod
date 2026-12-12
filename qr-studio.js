@@ -396,6 +396,7 @@
           };
           it.y = y + (i === 0 ? 30 : 8) + it.size / 2;
           y += (i === 0 ? 30 : 8) + it.size;
+          out.push(it);
         });
       }
       belowItems.push(...out);

@@ -132,17 +132,27 @@ picture into a QR code, entirely in the browser:
   error diffusion (the reference implementation's algorithm): the picture
   is sampled into a 3×-per-module sub-cell grid, thresholded so the image
   shows through as a halftone, while the centre sub-cell of every module
-  keeps the module's real value and the finder patterns, timing strip and
-  alignment blocks stay pure — that is what keeps it scannable.
-- **Built-in scan check**: after every change the canvas is re-decoded
-  with jsQR and the status line says whether the code actually decodes to
-  the entered link — no more guessing whether the picture broke the code.
-- Add the image by file picker, by dropping it on the preview, or by
-  pasting from the clipboard (Ctrl/Cmd+V); non-images are rejected with a
-  clear message.
+  keeps the module's real value (the "1/3 dot floor" from QR-art
+  research) and the timing strip and alignment blocks stay pure.
+- **Styled finder eyes**: the three corner eyes are overdrawn as crisp
+  rounded rings in your chosen colors (exact 7-module geometry, 1:1:3:1:1
+  ratio preserved), so the code reads as a designed object instead of a
+  dithered blob.
+- **One-click color themes** (Godzilla, Iris, Ocean, Sunset, Forest,
+  Graphite) set the ink gradient, eye ring/core colors and background at
+  once; ink can also be a solid color, a linear gradient at any angle, or
+  a radial gradient.
+- **Verdict chip**: after every change the canvas is re-decoded with
+  jsQR and the status line shows "Scans ✓ decodes to your link" or a
+  concrete retry hint — no more guessing whether the picture broke the
+  code.
+- Add the image by clicking the drop-zone card, by dropping a file on
+  the preview, or by pasting from the clipboard (Ctrl/Cmd+V); non-images
+  are rejected with a clear message. The chosen picture shows as a
+  thumbnail in the drop zone.
 - Controls: link/text, error correction (L/M/Q/H), QR version 4–25
   (detail), contrast, brightness, square or round dot style, invert, ink
-  start/end colors with gradient, background color.
+  style/colors, gradient angle, eye ring/core colors, background.
 - Export as PNG (512–4096 px) or as a vector SVG (compact path, one
   segment per horizontal run) for print.
 - This is a static code: the link is encoded directly, with no scan

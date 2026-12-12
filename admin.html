@@ -439,7 +439,6 @@
             <canvas id="imageqr-canvas" width="1000" height="1000"></canvas>
           </div>
           <p class="qr-warning" id="imageqr-status" role="alert" aria-live="polite"></p>
-          <p class="qr-warning" id="imageqr-warning" role="alert" hidden></p>
           <div class="qr-export">
             <label>Export size
               <select id="imageqr-export-size">
@@ -452,26 +451,45 @@
             <button class="btn" id="imageqr-download-png" type="button">Download PNG</button>
             <button class="btn ghost" id="imageqr-download-svg" type="button">Download SVG</button>
           </div>
-          <p class="muted qr-hint">This is a static code with no scan tracking. Test-scan with
-            a phone (iPhone and Android) before printing.</p>
+          <p class="muted qr-hint">This is a static code with no scan tracking. The verdict chip
+            re-decodes the preview with a scanner library after every change — but still
+            test-scan with a real phone (iPhone and Android) before printing.</p>
         </div>
 
         <div class="qr-controls">
           <fieldset class="card">
             <legend>Image QR Maker</legend>
             <p class="muted qr-hint" style="margin-bottom:12px">
-              Turn a picture into a QR code: the image is halftoned through the modules, so the
-              code resembles the picture and still scans — a built-in scan check re-decodes the
-              result after every change. Bold shapes on a plain background work best.</p>
+              The picture is halftoned through the QR modules (error diffusion), the corner eyes
+              are overdrawn as crisp styled rings, and the ink can be a solid color or a
+              gradient at any angle. Bold shapes on a plain background work best.</p>
             <label>Link or text encoded in the QR
               <input type="text" id="imageqr-content" placeholder="https://www.godzillacinegraph.com/" spellcheck="false">
             </label>
-            <label>Image (PNG / JPG / WebP / SVG) — or drop it on the preview / paste with Ctrl+V
-              <input type="file" id="imageqr-file" accept="image/*">
+            <label>Image — click to choose, or drop a file on the preview / paste with Ctrl+V
+              <div class="imageqr-drop" id="imageqr-drop" role="button" tabindex="0" aria-label="Choose an image">
+                <img id="imageqr-thumb" alt="" hidden>
+                <div class="imageqr-drop-text">
+                  <b>Drop an image or click to choose</b>
+                  <small>PNG / JPG / WebP / SVG — bold shapes on a plain background</small>
+                </div>
+              </div>
+              <input type="file" id="imageqr-file" accept="image/*" hidden>
             </label>
             <div class="preset-row" style="margin-top:10px">
               <button class="btn ghost" type="button" id="imageqr-remove-image">Remove image</button>
             </div>
+
+            <label>Color themes</label>
+            <div class="imageqr-themes" id="imageqr-themes" role="group" aria-label="Color themes">
+              <button type="button" class="theme-sw" data-theme="godzilla" title="Godzilla" aria-label="Godzilla theme"><span style="background:linear-gradient(135deg,#0b0b1e,#3b2273)"></span></button>
+              <button type="button" class="theme-sw" data-theme="iris" title="Iris" aria-label="Iris theme"><span style="background:linear-gradient(135deg,#265cbb,#e0218a)"></span></button>
+              <button type="button" class="theme-sw" data-theme="ocean" title="Ocean" aria-label="Ocean theme"><span style="background:linear-gradient(135deg,#0b3b8c,#0a8f8a)"></span></button>
+              <button type="button" class="theme-sw" data-theme="sunset" title="Sunset" aria-label="Sunset theme"><span style="background:linear-gradient(135deg,#b3261e,#6a1b9a)"></span></button>
+              <button type="button" class="theme-sw" data-theme="forest" title="Forest" aria-label="Forest theme"><span style="background:linear-gradient(135deg,#0f5132,#2e7d32)"></span></button>
+              <button type="button" class="theme-sw" data-theme="graphite" title="Graphite" aria-label="Graphite theme"><span style="background:linear-gradient(135deg,#111,#444)"></span></button>
+            </div>
+
             <div class="field-row">
               <label>Error correction
                 <select id="imageqr-ecc">
@@ -505,12 +523,28 @@
               </label>
               <label class="check"><input type="checkbox" id="imageqr-invert" checked> Invert image (dark ink stays dark)</label>
             </div>
+            <div class="field-row">
+              <label>Ink style
+                <select id="imageqr-color-mode">
+                  <option value="solid">Solid</option>
+                  <option value="lin" selected>Linear gradient</option>
+                  <option value="rad">Radial gradient</option>
+                </select>
+              </label>
+              <label id="imageqr-angle-wrap">Gradient angle
+                <input type="range" id="imageqr-angle" min="0" max="360" step="5" value="45">
+                <span class="range-value" data-value-for="imageqr-angle"></span>
+              </label>
+            </div>
             <div class="field-grid">
-              <label>Ink color (start) <input type="color" id="imageqr-ink1" value="#0b0b1e"></label>
-              <label>Ink color (end) <input type="color" id="imageqr-ink2" value="#3b2273"></label>
+              <label>Ink (start) <input type="color" id="imageqr-ink1" value="#0b0b1e"></label>
+              <label>Ink (end) <input type="color" id="imageqr-ink2" value="#3b2273"></label>
               <label>Background <input type="color" id="imageqr-bg" value="#ffffff"></label>
             </div>
-            <label class="check"><input type="checkbox" id="imageqr-ink-gradient" checked> Use ink gradient</label>
+            <div class="field-grid">
+              <label>Eye (ring) <input type="color" id="imageqr-eye-outer" value="#265cbb"></label>
+              <label>Eye (core) <input type="color" id="imageqr-eye-inner" value="#3b2273"></label>
+            </div>
           </fieldset>
         </div>
       </div>
