@@ -9,7 +9,7 @@
 <title>Godzilla Cinegraph | QR Admin</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&family=Noto+Sans+Sinhala:wght@400;700&display=swap">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body class="admin">
@@ -351,6 +351,7 @@
                   <option value="'Courier New', monospace">Courier New</option>
                   <option value="Impact, sans-serif">Impact</option>
                   <option value="'Comic Sans MS', cursive">Comic Sans</option>
+                  <option value="'Noto Sans Sinhala', 'Space Grotesk', sans-serif">Noto Sans Sinhala (සිංහල)</option>
                 </select>
               </label>
               <label>Text color <input type="color" data-qr="textColor" value="#000000"></label>
@@ -372,6 +373,34 @@
               </label>
             </div>
             <label class="check"><input type="checkbox" data-qr="boldText" checked> Bold text</label>
+            <div class="field-grid">
+              <label>Top text alignment
+                <select data-qr="topAlign">
+                  <option value="center" selected>Centre</option>
+                  <option value="left">Left</option>
+                  <option value="right">Right</option>
+                </select>
+              </label>
+              <label>Bottom text alignment
+                <select data-qr="bottomAlign">
+                  <option value="center" selected>Centre</option>
+                  <option value="left">Left</option>
+                  <option value="right">Right</option>
+                </select>
+              </label>
+              <label>Top text position
+                <select data-qr="topPos">
+                  <option value="top" selected>Above QR</option>
+                  <option value="bottom">Below QR (with bottom text)</option>
+                </select>
+              </label>
+              <label>Bottom text position
+                <select data-qr="bottomPos">
+                  <option value="bottom" selected>Below QR</option>
+                  <option value="top">Above QR (with top text)</option>
+                </select>
+              </label>
+            </div>
             <div class="field-grid">
               <label>Frame style
                 <select data-qr="frame">

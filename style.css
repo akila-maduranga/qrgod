@@ -120,6 +120,8 @@ td.wrap { white-space: normal; min-width: 160px; }
     0 0 / 24px 24px;
 }
 #qr-canvas { display: block; width: 100%; height: auto; border-radius: 6px; }
+#imageqr-canvas { display: block; width: 100%; height: auto; border-radius: 6px; }
+.qr-preview-wrap { max-width: 100%; overflow-x: auto; }
 .qr-warning { color: #ffd28f; font-size: 13px; margin-top: 12px; min-height: 1.2em; }
 .qr-export { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-top: 8px; }
 .qr-hint { font-size: 12px; margin-top: 10px; }

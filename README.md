@@ -98,8 +98,18 @@ In `/admin`, open the **QR generator** tab (or go straight to
   and you get a warning if it overlaps a corner eye pattern or sits
   too far off-centre to scan reliably.
 - **Text & frame:** top/bottom/sub text, font, size, color, letter
-  spacing, bold; frame style (none, card, border, banner, rounded card,
-  ticket dashed border), frame and accent colors, padding, corner radius.
+  spacing, bold; alignment (left/centre/right) and placement (above or
+  below the QR) for the top and bottom text, so e.g. the headline can
+  sit under the code; frame style (none, card, border, banner, rounded
+  card, ticket dashed border), frame and accent colors, padding, corner
+  radius.
+- **Sinhala text:** type සිංහල in any text field — it renders shaped
+  (conjuncts and vowel signs) in the preview, PNG and SVG. The **Noto
+  Sans Sinhala** font is available in the font list, every other font
+  falls back to it automatically for Sinhala glyphs, letter-spacing is
+  skipped for complex scripts so the shaping stays intact, and long
+  runs shrink to fit the card. Sinhala in the QR content itself is
+  UTF-8 encoded and scans fine.
 - **Export:** PNG at 512–4096 px or SVG for print. The design
   auto-saves in your browser.
 

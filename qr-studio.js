@@ -44,6 +44,9 @@
     topText: "GODZILLA CINEGRAPH",
     bottomText: "SCAN ME",
     subText: "We Can Complete Your Idea",
+    // Keep this identical to the matching <option> in admin.html — applyState
+    // writes it back into the select, and an unmatched value blanks the select.
+    // The Sinhala fallback is injected in readState() instead.
     font: "'Space Grotesk', sans-serif",
     textColor: "#000000",
     topSize: 44,
@@ -51,6 +54,10 @@
     subSize: 30,
     letterSpacing: 2,
     boldText: true,
+    topAlign: "center",
+    bottomAlign: "center",
+    topPos: "top",
+    bottomPos: "bottom",
     frame: "card",
     frameBg: "#ffffff",
     accent: "#8b7bff",
@@ -132,12 +139,24 @@
   let logoDataUrl = null;
   let logoImage = null;
 
+  // Any selected font + this fallback lets Sinhala glyphs render in the
+  // preview, PNG and SVG even when a Latin-only font is chosen.
+  const SINHALA_FALLBACK = "'Noto Sans Sinhala'";
+
   function readState() {
     const state = { ...DEFAULTS };
     for (const [key, el] of Object.entries(inputs)) {
       if (el.type === "checkbox") state[key] = el.checked;
       else if (el.type === "range") state[key] = Number(el.value);
       else state[key] = el.value;
+    }
+    // Inject the Sinhala fallback into the font stack right after the
+    // first family (before the generic fallback), unless already there.
+    if (typeof state.font === "string" && !state.font.includes("Sinhala")) {
+      state.font = state.font.replace(
+        /,\s*(?=[^,]*$)/,
+        `, ${SINHALA_FALLBACK}, `
+      );
     }
     return state;
   }
@@ -230,45 +249,76 @@
 
   // ---- Layout -------------------------------------------------------------
 
+  // Text anchor X for the alignment modes (align is also the canvas
+  // textAlign value and the SVG text-anchor value).
   function layout(state) {
     const p = state.framePadding;
     const vpad = Math.round(p * 0.85);
     const qrSize = BASE - p * 2;
     let y = vpad;
-    const top = state.topText.trim()
-      ? { y: y + state.topSize / 2, size: state.topSize, text: state.topText }
-      : null;
-    if (top) y += state.topSize + 28;
+
+    // ---- Above-QR text -----------------------------------------------------
+    // top text stays above by default (topPos "top"); bottom text placed
+    // "top" stacks below the top text in the header zone.
+    const aboveItems = [];
+    if (state.topText.trim() && state.topPos !== "bottom") {
+      aboveItems.push({
+        y: y + state.topSize / 2, size: state.topSize, text: state.topText,
+        align: state.topAlign || "center",
+      });
+      y += state.topSize + 28;
+    }
+    if (state.bottomText.trim() && state.bottomPos === "top") {
+      aboveItems.push({
+        y: y + state.bottomSize / 2, size: state.bottomSize, text: state.bottomText,
+        align: state.bottomAlign || "center",
+      });
+      y += state.bottomSize + 28;
+    }
+
     const qrY = y;
     y += qrSize;
+
+    // ---- Below-QR text -----------------------------------------------------
+    const belowItems = [];
     let banner = null;
-    let bottom = null;
-    if (state.bottomText.trim()) {
+    if (state.bottomText.trim() && state.bottomPos !== "top") {
       if (state.frame === "banner") {
         const h = state.bottomSize + 44;
         banner = { x: p, y: y + 28, w: qrSize, h };
-        bottom = {
-          y: banner.y + h / 2,
-          size: state.bottomSize,
-          text: state.bottomText,
-          banner: true,
-        };
+        belowItems.push({
+          y: banner.y + h / 2, size: state.bottomSize, text: state.bottomText,
+          align: "center", banner: true,
+        });
         y = banner.y + h;
       } else {
-        bottom = {
-          y: y + 30 + state.bottomSize / 2,
-          size: state.bottomSize,
-          text: state.bottomText,
-        };
+        belowItems.push({
+          y: y + 30 + state.bottomSize / 2, size: state.bottomSize, text: state.bottomText,
+          align: state.bottomAlign || "center",
+        });
         y += 30 + state.bottomSize;
       }
     }
+    if (state.topText.trim() && state.topPos === "bottom") {
+      belowItems.push({
+        y: y + 30 + state.topSize / 2, size: state.topSize, text: state.topText,
+        align: state.topAlign || "center",
+      });
+      y += 30 + state.topSize;
+    }
     const sub = state.subText.trim()
-      ? { y: y + 22 + state.subSize / 2, size: state.subSize, text: state.subText }
+      ? { y: y + 22 + state.subSize / 2, size: state.subSize, text: state.subText, align: "center" }
       : null;
     if (sub) y += 22 + state.subSize;
     const height = y + vpad;
-    return { width: BASE, height, p, qrX: p, qrY, qrSize, top, bottom, sub, banner };
+
+    // "top"/"bottom" single fields kept for the warnings/logo code paths.
+    const top = aboveItems[0] || null;
+    const bottom = belowItems[0] || null;
+    return {
+      width: BASE, height, p, qrX: p, qrY, qrSize,
+      top, aboveItems, belowItems, bottom, sub, banner,
+    };
   }
 
   function logoBox(state, lay) {
@@ -616,17 +666,42 @@
     }
 
     // Text
-    ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    try { ctx.letterSpacing = `${state.letterSpacing}px`; } catch (_) {}
     const weight = state.boldText ? "700" : "400";
-    for (const item of [lay.top, lay.bottom, lay.sub]) {
-      if (!item) continue;
-      ctx.font = `${weight} ${item.size}px ${state.font}`;
+    // Letter spacing breaks complex scripts (Sinhala combining marks get
+    // split apart and stop shaping), so skip it for non-Latin runs.
+    const isComplexScript = (s) => /[\u0D80-\u0DFF\u0900-\u097F\u0B80-\u0BFF\u0C00-\u0C7F\u0E00-\u0E7F]/.test(s || "");
+    const items = [...lay.aboveItems, ...lay.belowItems, lay.sub].filter(Boolean);
+    let spacingSet = false;
+    for (const item of items) {
+      const complex = isComplexScript(item.text);
+      if (complex && spacingSet) { try { ctx.letterSpacing = "0px"; } catch (_) {} spacingSet = false; }
+      if (!complex && !spacingSet) {
+        try { ctx.letterSpacing = `${state.letterSpacing}px`; } catch (_) {}
+        spacingSet = true;
+      }
+      ctx.font = `${complex ? "400" : weight} ${item.size}px ${state.font}`;
+      // Sinhala fonts are only synthesized bold — regular weight keeps
+      // strokes crisp and scannable after downscaling.
       ctx.fillStyle = item.banner
         ? luminance(state.accent) > 0.35 ? "#000000" : "#ffffff"
         : state.textColor;
-      ctx.fillText(item.text, lay.width / 2, item.y, lay.width - lay.p * 2);
+      const align = item.align || "center";
+      ctx.textAlign = align;
+      const x = align === "left" ? lay.p : align === "right" ? lay.width - lay.p : lay.width / 2;
+      // Fit check: measure the SHAPED text (canvas handles the script
+      // shaping) and scale down if it would run past the padding.
+      const maxW = lay.width - lay.p * 2;
+      try {
+        let w = ctx.measureText(item.text).width;
+        if (w > maxW) {
+          const shrink = maxW / w;
+          item.size = Math.max(12, Math.floor(item.size * shrink));
+          ctx.font = `${complex ? "400" : weight} ${item.size}px ${state.font}`;
+        }
+      } catch (_) {}
+      ctx.fillText(item.text, x, item.y, maxW);
+      ctx.textAlign = "center";
     }
     ctx.restore();
     return lay;
@@ -796,15 +871,25 @@
       );
     }
     const weight = state.boldText ? "700" : "400";
-    for (const item of [lay.top, lay.bottom, lay.sub]) {
-      if (!item) continue;
+    const items = [...lay.aboveItems, ...lay.belowItems, lay.sub].filter(Boolean);
+    for (const item of items) {
+      const complex = /[\u0D80-\u0DFF\u0900-\u097F\u0B80-\u0BFF\u0C00-\u0C7F\u0E00-\u0E7F]/.test(item.text || "");
       const color = item.banner
         ? luminance(state.accent) > 0.35 ? "#000000" : "#ffffff"
         : state.textColor;
+      // SVG text-anchor: start=left, end=right, middle=centre.
+      const anchor = item.align === "left" ? "start" : item.align === "right" ? "end" : "middle";
+      const x = item.align === "left" ? lay.p
+        : item.align === "right" ? lay.width - lay.p
+        : lay.width / 2;
       parts.push(
-        `<text x="${lay.width / 2}" y="${item.y}" text-anchor="middle" dominant-baseline="central" ` +
-          `font-family="${escXml(state.font)}" font-size="${item.size}" font-weight="${weight}" ` +
-          `letter-spacing="${state.letterSpacing}" fill="${color}">${escXml(item.text)}</text>`
+        `<text x="${x}" y="${item.y}" text-anchor="${anchor}" dominant-baseline="central" ` +
+          `font-family="${escXml(state.font)}" font-size="${item.size}" font-weight="${complex ? "400" : weight}" ` +
+          // Complex scripts: no letter-spacing (it breaks the shaping) and
+          // let the viewer wrap-scale the text to the card width if needed.
+          `letter-spacing="${complex ? 0 : state.letterSpacing}" fill="${color}"` +
+          (complex ? ` textLength="${lay.width - lay.p * 2}" lengthAdjust="spacingAndGlyphs"` : "") +
+          `>${escXml(item.text)}</text>`
       );
     }
     parts.push("</svg>");
