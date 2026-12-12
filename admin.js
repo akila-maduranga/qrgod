@@ -292,7 +292,17 @@ async function loadStats() {
   dashboardError.textContent = "";
   const days = document.getElementById("trend-days").value;
   const url = `/api/admin/stats?qr=${encodeURIComponent(currentFilter)}&days=${days}`;
-  const res = await fetch(url);
+  let res;
+  try {
+    res = await fetch(url);
+  } catch (_) {
+    // Network-level failure (offline, DNS, proxy) — not an API response.
+    loginView.hidden = true;
+    dashboardView.hidden = false;
+    dashboardError.textContent =
+      "Could not reach the stats API. Check your connection and that the site is deployed.";
+    return;
+  }
   if (res.status === 401) {
     dashboardView.hidden = true;
     loginView.hidden = false;
@@ -302,8 +312,22 @@ async function loadStats() {
   if (!res.ok || !data.ok) {
     loginView.hidden = true;
     dashboardView.hidden = false;
-    dashboardError.textContent =
-      data.error || "Could not load stats. Check the Vercel env vars and redeploy.";
+    // Distinct, actionable causes instead of one dead-end message:
+    if (res.status === 404) {
+      dashboardError.textContent =
+        "The stats API returned 404 — the deployment does not have the /api functions. " +
+        "Redeploy the full project folder (Vercel preset: Other, no build command) so /api/ is uploaded too.";
+    } else if (res.status === 503) {
+      dashboardError.textContent =
+        "DATABASE_URL is not set in Vercel env vars. Add it (Neon pooled connection string), " +
+        "then redeploy — the tables create themselves on first use.";
+    } else if (res.status === 500 && data.error) {
+      dashboardError.textContent = data.error;
+    } else {
+      dashboardError.textContent =
+        data.error ||
+        `Stats failed (HTTP ${res.status}). Open the browser dev console / Vercel function logs for details.`;
+    }
     return;
   }
   loginView.hidden = true;

@@ -174,6 +174,42 @@ Go to `https://YOUR-DOMAIN/admin`, enter `ADMIN_PASSWORD`. You get:
 Login lasts 7 days (HttpOnly signed cookie). To change the password,
 update `ADMIN_PASSWORD` in Vercel and redeploy.
 
+## Troubleshooting
+
+The dashboard error message tells you the exact cause. If you still see
+a failure, match it here:
+
+- **"DATABASE_URL is not set in Vercel env vars"** — add the Neon
+  **pooled** connection string in Project > Settings > Environment
+  Variables (Production, Preview, Development), then **redeploy**. Env
+  vars only apply to functions on a new deployment. No migration step:
+  tables are created on first request.
+- **"The deployment does not have the /api functions" (404)** — the
+  deploy uploaded only static files. Deploy from the folder that
+  contains `api/` (framework preset **Other**, build command empty).
+  If you import from GitHub, make sure `api/`, `admin.html`,
+  `qr-studio.js`, `image-qr.js`, and `vendor/` are all committed.
+- **"Stats query failed: …"** — a real Postgres error follows the
+  colon (e.g. `relation "scans" does not exist`). It is safe to share
+  that text with whoever manages the database; the queries create
+  their own tables, so this usually means a permission or connection
+  issue in Neon, or a `saved_qrs` table created by a much older
+  deployment.
+- **QR preview is blank / "That content is too long"** — the QR
+  generator needs text in the **URL or text** field; presets fill it
+  automatically. A very long URL can exceed the QR capacity at
+  error-correction H — lower it to M or shorten the link.
+- **Login rejected** — `ADMIN_PASSWORD` must be set in env vars and
+  you must have redeployed after setting it. Ten wrong attempts lock
+  the IP out for 15 minutes.
+- **Nothing records** — scans are not tracked from `localhost`,
+  `?notrack=1` links, or bot user agents. Visit the page through the
+  deployed domain.
+- **Stats fine but "By QR code" shows a slug you never made** — that
+  is someone scanning a mistyped path; every page load of `/anything`
+  lands in the stats under that name. Delete test rows with the
+  **Delete** button in Recent scans.
+
 ### No mock data
 
 This code never seeds sample/mock rows — the tables start empty and
