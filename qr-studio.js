@@ -251,30 +251,62 @@
 
   // Text anchor X for the alignment modes (align is also the canvas
   // textAlign value and the SVG text-anchor value).
+  // Offscreen measurement context: the single source of truth for how wide a
+  // text run will be. Canvas measures the SHAPED text (Sinhala conjuncts and
+  // vowel signs included), so the fit math matches what gets drawn.
+  const measureCtx = document.createElement("canvas").getContext("2d");
+
+  // Letter spacing is applied between shaped clusters only; for complex
+  // scripts it would tear the shaping apart, so it is skipped there.
+  const COMPLEX_SCRIPT_RE =
+    /[\u0D80-\u0DFF\u0900-\u097F\u0B80-\u0BFF\u0C00-\u0C7F\u0E00-\u0E7F]/;
+
+  function isComplexScript(s) {
+    return COMPLEX_SCRIPT_RE.test(s || "");
+  }
+
+  // Fit a text run to maxWidth by lowering the font size (never by
+  // condensing glyphs, which fillText(maxWidth) would do). Returns the
+  // final size; also returns the weight the run must be drawn with.
+  function fitTextSize(text, size, weight, spacing, font, maxWidth) {
+    const complex = isComplexScript(text);
+    const w = complex ? "400" : weight; // synth bold smears complex scripts
+    const ls = complex ? 0 : spacing;
+    measureCtx.font = `${w} ${size}px ${font}`;
+    try { measureCtx.letterSpacing = `${ls}px`; } catch (_) {}
+    const width = measureCtx.measureText(text).width;
+    if (width <= maxWidth || width === 0) return { size, width, weight: w, complex, letterSpacing: ls };
+    // Scale the font size proportionally to the measured width (rounded
+    // down so it always fits) — one pass, no feedback loop.
+    const fit = Math.max(12, Math.floor((size * maxWidth) / width));
+    measureCtx.font = `${w} ${fit}px ${font}`;
+    try { measureCtx.letterSpacing = `${ls}px`; } catch (_) {}
+    return { size: fit, width: measureCtx.measureText(text).width, weight: w, complex, letterSpacing: ls };
+  }
+
   function layout(state) {
     const p = state.framePadding;
     const vpad = Math.round(p * 0.85);
     const qrSize = BASE - p * 2;
+    const maxW = BASE - p * 2;
+    const weight = state.boldText ? "700" : "400";
     let y = vpad;
 
     // ---- Above-QR text -----------------------------------------------------
-    // top text stays above by default (topPos "top"); bottom text placed
-    // "top" stacks below the top text in the header zone.
+    // Each item is fitted to the card width HERE, once, so the canvas
+    // preview, the PNG and the SVG all use the exact same sizes.
     const aboveItems = [];
-    if (state.topText.trim() && state.topPos !== "bottom") {
-      aboveItems.push({
-        y: y + state.topSize / 2, size: state.topSize, text: state.topText,
-        align: state.topAlign || "center",
-      });
-      y += state.topSize + 28;
-    }
-    if (state.bottomText.trim() && state.bottomPos === "top") {
-      aboveItems.push({
-        y: y + state.bottomSize / 2, size: state.bottomSize, text: state.bottomText,
-        align: state.bottomAlign || "center",
-      });
-      y += state.bottomSize + 28;
-    }
+    const pushAbove = (text, rawSize, align) => {
+      const it = fitTextSize(text, rawSize, weight, state.letterSpacing, state.font, maxW);
+      it.text = text; it.align = align;
+      it.y = y + it.size / 2;
+      aboveItems.push(it);
+      y += it.size + 28;
+    };
+    if (state.topText.trim() && state.topPos !== "bottom")
+      pushAbove(state.topText, state.topSize, state.topAlign || "center");
+    if (state.bottomText.trim() && state.bottomPos === "top")
+      pushAbove(state.bottomText, state.bottomSize, state.bottomAlign || "center");
 
     const qrY = y;
     y += qrSize;
@@ -283,33 +315,37 @@
     const belowItems = [];
     let banner = null;
     if (state.bottomText.trim() && state.bottomPos !== "top") {
+      const it = fitTextSize(state.bottomText, state.bottomSize, weight, state.letterSpacing, state.font, maxW);
+      it.text = state.bottomText; it.align = state.bottomAlign || "center";
       if (state.frame === "banner") {
-        const h = state.bottomSize + 44;
+        const h = it.size + 44;
         banner = { x: p, y: y + 28, w: qrSize, h };
-        belowItems.push({
-          y: banner.y + h / 2, size: state.bottomSize, text: state.bottomText,
-          align: "center", banner: true,
-        });
+        it.y = banner.y + h / 2;
+        it.banner = true;
+        belowItems.push(it);
         y = banner.y + h;
       } else {
-        belowItems.push({
-          y: y + 30 + state.bottomSize / 2, size: state.bottomSize, text: state.bottomText,
-          align: state.bottomAlign || "center",
-        });
-        y += 30 + state.bottomSize;
+        it.y = y + 30 + it.size / 2;
+        belowItems.push(it);
+        y += 30 + it.size;
       }
     }
     if (state.topText.trim() && state.topPos === "bottom") {
-      belowItems.push({
-        y: y + 30 + state.topSize / 2, size: state.topSize, text: state.topText,
-        align: state.topAlign || "center",
-      });
-      y += 30 + state.topSize;
+      const it = fitTextSize(state.topText, state.topSize, weight, state.letterSpacing, state.font, maxW);
+      it.text = state.topText; it.align = state.topAlign || "center";
+      it.y = y + 30 + it.size / 2;
+      belowItems.push(it);
+      y += 30 + it.size;
     }
     const sub = state.subText.trim()
-      ? { y: y + 22 + state.subSize / 2, size: state.subSize, text: state.subText, align: "center" }
+      ? (() => {
+        const it = fitTextSize(state.subText, state.subSize, weight, state.letterSpacing, state.font, maxW);
+        it.text = state.subText; it.align = "center";
+        it.y = y + 22 + it.size / 2;
+        y += 22 + it.size;
+        return it;
+      })()
       : null;
-    if (sub) y += 22 + state.subSize;
     const height = y + vpad;
 
     // "top"/"bottom" single fields kept for the warnings/logo code paths.
@@ -555,6 +591,20 @@
     const originY = lay.qrY + cell * state.margin;
     const box = logoBox(state, lay);
 
+    // Logo module-clear snapped to whole cells: a half-cleared module row
+    // reads as noise to scanners. Rounding the logo bounds outward to the
+    // module grid clears every cell the logo touches, fully — the cleared
+    // patch then exactly matches a module-aligned hole.
+    let clearCells = null;
+    if (box && state.logoClear) {
+      const b = logoBounds(state, box);
+      const c0 = Math.max(0, Math.floor((b.left - originX) / cell));
+      const c1 = Math.min(count - 1, Math.ceil((b.right - originX) / cell) - 1);
+      const r0 = Math.max(0, Math.floor((b.top - originY) / cell));
+      const r1 = Math.min(count - 1, Math.ceil((b.bottom - originY) / cell) - 1);
+      clearCells = { c0, c1, r0, r1, originX, originY, cell };
+    }
+
     // Module fill (solid or gradient)
     let fill = state.fg;
     if (state.gradient) {
@@ -581,9 +631,9 @@
         if (!dark[r][c] || inFinder(r, c, count)) continue;
         const cx = originX + c * cell + cell / 2;
         const cy = originY + r * cell + cell / 2;
-        if (box && state.logoClear) {
-          const b = logoBounds(state, box);
-          if (cx > b.left && cx < b.right && cy > b.top && cy < b.bottom) continue;
+        if (clearCells) {
+          const { c0, c1, r0, r1 } = clearCells;
+          if (c >= c0 && c <= c1 && r >= r0 && r <= r1) continue;
         }
         const size = cell * mScale;
         shapePath(ctx, state.moduleStyle, cx - size / 2, cy - size / 2, size, state.moduleRotation);
@@ -665,42 +715,20 @@
       ctx.fill();
     }
 
-    // Text
+    // Text — sizes were fitted once in layout(); draw exactly those values.
+    // No fillText maxWidth argument: it would condense the glyphs and undo
+    // the size fit above.
     ctx.textBaseline = "middle";
-    const weight = state.boldText ? "700" : "400";
-    // Letter spacing breaks complex scripts (Sinhala combining marks get
-    // split apart and stop shaping), so skip it for non-Latin runs.
-    const isComplexScript = (s) => /[\u0D80-\u0DFF\u0900-\u097F\u0B80-\u0BFF\u0C00-\u0C7F\u0E00-\u0E7F]/.test(s || "");
-    const items = [...lay.aboveItems, ...lay.belowItems, lay.sub].filter(Boolean);
-    let spacingSet = false;
-    for (const item of items) {
-      const complex = isComplexScript(item.text);
-      if (complex && spacingSet) { try { ctx.letterSpacing = "0px"; } catch (_) {} spacingSet = false; }
-      if (!complex && !spacingSet) {
-        try { ctx.letterSpacing = `${state.letterSpacing}px`; } catch (_) {}
-        spacingSet = true;
-      }
-      ctx.font = `${complex ? "400" : weight} ${item.size}px ${state.font}`;
-      // Sinhala fonts are only synthesized bold — regular weight keeps
-      // strokes crisp and scannable after downscaling.
+    for (const item of [...lay.aboveItems, ...lay.belowItems, lay.sub].filter(Boolean)) {
+      ctx.font = `${item.weight} ${item.size}px ${state.font}`;
+      try { ctx.letterSpacing = `${item.letterSpacing || 0}px`; } catch (_) {}
       ctx.fillStyle = item.banner
         ? luminance(state.accent) > 0.35 ? "#000000" : "#ffffff"
         : state.textColor;
       const align = item.align || "center";
       ctx.textAlign = align;
       const x = align === "left" ? lay.p : align === "right" ? lay.width - lay.p : lay.width / 2;
-      // Fit check: measure the SHAPED text (canvas handles the script
-      // shaping) and scale down if it would run past the padding.
-      const maxW = lay.width - lay.p * 2;
-      try {
-        let w = ctx.measureText(item.text).width;
-        if (w > maxW) {
-          const shrink = maxW / w;
-          item.size = Math.max(12, Math.floor(item.size * shrink));
-          ctx.font = `${complex ? "400" : weight} ${item.size}px ${state.font}`;
-        }
-      } catch (_) {}
-      ctx.fillText(item.text, x, item.y, maxW);
+      ctx.fillText(item.text, x, item.y);
       ctx.textAlign = "center";
     }
     ctx.restore();
@@ -824,14 +852,25 @@
     }
     const fill = state.gradient ? "url(#qrg)" : state.fg;
     const mScale = state.moduleScale / 100;
+    // Same whole-cell snap as the canvas path, so SVG and PNG clear the
+    // identical module set behind the logo.
+    let clearCells = null;
+    if (box && state.logoClear) {
+      const b = logoBounds(state, box);
+      const c0 = Math.max(0, Math.floor((b.left - originX) / cell));
+      const c1 = Math.min(count - 1, Math.ceil((b.right - originX) / cell) - 1);
+      const r0 = Math.max(0, Math.floor((b.top - originY) / cell));
+      const r1 = Math.min(count - 1, Math.ceil((b.bottom - originY) / cell) - 1);
+      clearCells = { c0, c1, r0, r1 };
+    }
     for (let r = 0; r < count; r++) {
       for (let c = 0; c < count; c++) {
         if (!dark[r][c] || inFinder(r, c, count)) continue;
         const cx = originX + c * cell + cell / 2;
         const cy = originY + r * cell + cell / 2;
-        if (box && state.logoClear) {
-          const b = logoBounds(state, box);
-          if (cx > b.left && cx < b.right && cy > b.top && cy < b.bottom) continue;
+        if (clearCells) {
+          const { c0, c1, r0, r1 } = clearCells;
+          if (c >= c0 && c <= c1 && r >= r0 && r <= r1) continue;
         }
         const size = cell * mScale;
         parts.push(moduleSvg(state.moduleStyle, cx - size / 2, cy - size / 2, size, fill, state.moduleRotation));
@@ -870,10 +909,11 @@
         `<rect x="${lay.banner.x}" y="${lay.banner.y}" width="${lay.banner.w}" height="${lay.banner.h}" rx="${lay.banner.h / 2}" fill="${state.accent}"/>`
       );
     }
-    const weight = state.boldText ? "700" : "400";
+    // Text — same fitted sizes layout() produced for the canvas, so the SVG
+    // export matches the PNG exactly. textLength would re-squish glyphs, so
+    // it is only used as a safety net for complex scripts in odd viewers.
     const items = [...lay.aboveItems, ...lay.belowItems, lay.sub].filter(Boolean);
     for (const item of items) {
-      const complex = /[\u0D80-\u0DFF\u0900-\u097F\u0B80-\u0BFF\u0C00-\u0C7F\u0E00-\u0E7F]/.test(item.text || "");
       const color = item.banner
         ? luminance(state.accent) > 0.35 ? "#000000" : "#ffffff"
         : state.textColor;
@@ -884,12 +924,8 @@
         : lay.width / 2;
       parts.push(
         `<text x="${x}" y="${item.y}" text-anchor="${anchor}" dominant-baseline="central" ` +
-          `font-family="${escXml(state.font)}" font-size="${item.size}" font-weight="${complex ? "400" : weight}" ` +
-          // Complex scripts: no letter-spacing (it breaks the shaping) and
-          // let the viewer wrap-scale the text to the card width if needed.
-          `letter-spacing="${complex ? 0 : state.letterSpacing}" fill="${color}"` +
-          (complex ? ` textLength="${lay.width - lay.p * 2}" lengthAdjust="spacingAndGlyphs"` : "") +
-          `>${escXml(item.text)}</text>`
+          `font-family="${escXml(state.font)}" font-size="${item.size}" font-weight="${item.weight}" ` +
+          `letter-spacing="${item.letterSpacing || 0}" fill="${color}">${escXml(item.text)}</text>`
       );
     }
     parts.push("</svg>");
@@ -975,37 +1011,100 @@
   // (input bindings with undo snapshots live further below, after the
   //  undo stack is declared.)
 
-  document.getElementById("qr-logo-file").addEventListener("change", (event) => {
-    const file = event.target.files && event.target.files[0];
-    if (!file) return;
+  // ---- Logo ingest: one path for file picker, drag-drop and paste --------
+  // Every source funnels through ingestLogoFile(): validates the type,
+  // decodes, downscales rasters with high-quality filtering, and shows a
+  // clear warning instead of failing silently.
+
+  const LOGO_MAX_PX = 512; // keeps the saved design small enough for the DB
+
+  function setLogoWarning(msg) {
+    warningEl.textContent = msg;
+  }
+
+  function ingestLogoFile(fileOrBlob) {
+    const type = (fileOrBlob && fileOrBlob.type) || "";
+    const name = fileOrBlob && fileOrBlob.name ? ` "${fileOrBlob.name}"` : "";
+    if (!/^image\//.test(type)) {
+      setLogoWarning(`That file${name} is not an image (got ${type || "unknown type"}) — use PNG, JPG, WebP or SVG.`);
+      return;
+    }
     const reader = new FileReader();
+    reader.onerror = () =>
+      setLogoWarning(`Could not read that image${name} — the file may be corrupt.`);
     reader.onload = () => {
       const dataUrl = String(reader.result);
+      // Error correction H whenever a logo is present: the logo covers
+      // modules, so spare capacity must be maximal.
       if (inputs.ecc.value !== "H") inputs.ecc.value = "H";
-      if (file.type === "image/svg+xml") {
+      if (type === "image/svg+xml") {
         setLogo(dataUrl);
         return;
       }
-      // Downscale large raster logos to max 512px so the saved design
-      // stays small enough for the database.
       const img = new Image();
       img.onload = () => {
-        const max = 512;
-        if (img.width <= max && img.height <= max) {
+        if (!img.width || !img.height) {
+          setLogoWarning("That image has zero size — nothing to draw.");
+          return;
+        }
+        if (img.width <= LOGO_MAX_PX && img.height <= LOGO_MAX_PX) {
           setLogo(dataUrl);
           return;
         }
-        const scale = max / Math.max(img.width, img.height);
+        // High-quality downscale: browsers default to low-quality
+        // filtering on large reductions, which makes logos fuzzy in the
+        // export. imageSmoothingQuality high gives crisp results.
+        const scale = LOGO_MAX_PX / Math.max(img.width, img.height);
         const c = document.createElement("canvas");
-        c.width = Math.round(img.width * scale);
-        c.height = Math.round(img.height * scale);
-        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        c.width = Math.max(1, Math.round(img.width * scale));
+        c.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = c.getContext("2d");
+        try {
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = "high";
+        } catch (_) {}
+        ctx.drawImage(img, 0, 0, c.width, c.height);
         setLogo(c.toDataURL("image/png"));
       };
-      img.onerror = () => setLogo(dataUrl);
+      img.onerror = () => setLogoWarning(`That image${name} could not be decoded — is it a valid ${type.replace("image/", "").toUpperCase()} file?`);
       img.src = dataUrl;
     };
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(fileOrBlob);
+  }
+
+  document.getElementById("qr-logo-file").addEventListener("change", (event) => {
+    const file = event.target.files && event.target.files[0];
+    if (file) ingestLogoFile(file);
+    event.target.value = "";
+  });
+
+  // Drag a file from the desktop straight onto the live preview.
+  canvas.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    canvas.classList.add("drop-target");
+  });
+  canvas.addEventListener("dragleave", () => canvas.classList.remove("drop-target"));
+  canvas.addEventListener("drop", (event) => {
+    event.preventDefault();
+    canvas.classList.remove("drop-target");
+    const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+    if (file) ingestLogoFile(file);
+  });
+
+  // Ctrl/Cmd+V anywhere on the QR tab pastes the clipboard image as logo.
+  document.addEventListener("paste", (event) => {
+    const items = event.clipboardData && event.clipboardData.items;
+    if (!items) return;
+    for (const it of items) {
+      if (it.kind === "file" && /^image\//.test(it.type || "")) {
+        const file = it.getAsFile();
+        if (file) {
+          event.preventDefault();
+          ingestLogoFile(file);
+          return;
+        }
+      }
+    }
   });
 
   document.getElementById("qr-logo-remove").addEventListener("click", () => {

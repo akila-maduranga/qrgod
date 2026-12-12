@@ -121,6 +121,7 @@ td.wrap { white-space: normal; min-width: 160px; }
 }
 #qr-canvas { display: block; width: 100%; height: auto; border-radius: 6px; }
 #imageqr-canvas { display: block; width: 100%; height: auto; border-radius: 6px; }
+#qr-canvas.drop-target { outline: 3px dashed #8b7bff; outline-offset: -10px; cursor: copy; }
 .qr-preview-wrap { max-width: 100%; overflow-x: auto; }
 .qr-warning { color: #ffd28f; font-size: 13px; margin-top: 12px; min-height: 1.2em; }
 .qr-export { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-top: 8px; }

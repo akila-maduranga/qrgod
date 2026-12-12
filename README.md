@@ -88,21 +88,28 @@ In `/admin`, open the **QR generator** tab (or go straight to
   plus logo) as a small JSON file and import it in another browser or on
   a teammate's machine. **Undo** steps back through edits; **Randomize**
   picks a new scannable look.
-- **Logo:** upload any image, size, padding, background color, shape
+- **Logo:** add one by file picker, by dropping an image on the live
+  preview, or by pasting from the clipboard (Ctrl/Cmd+V) — non-images are
+  rejected with a clear message. Size, padding, background color, shape
   (rounded/square/circle), clear modules behind it. Error correction
-  switches to H automatically. Positioning is robust: drag the logo
-  directly on the preview (snaps to centre, double-click re-centres),
-  use Centre/Top/Bottom/Left/Right buttons or X/Y offset sliders, and
-  rotate it. The logo is clamped inside the QR area, wide/tall logos
-  keep their aspect ratio in Contain fit (Cover fills and may crop),
-  and you get a warning if it overlaps a corner eye pattern or sits
-  too far off-centre to scan reliably.
+  switches to H automatically. The area cleared for the logo snaps to
+  whole QR modules (a half-cleared module row reads as noise to
+  scanners), and oversized logos are downscaled with high-quality
+  filtering so they stay crisp in exports. Positioning is robust: drag
+  the logo directly on the preview (snaps to centre, double-click
+  re-centres), use Centre/Top/Bottom/Left/Right buttons or X/Y offset
+  sliders, and rotate it. The logo is clamped inside the QR area,
+  wide/tall logos keep their aspect ratio in Contain fit (Cover fills and
+  may crop), and you get a warning if it overlaps a corner eye pattern
+  or sits too far off-centre to scan reliably.
 - **Text & frame:** top/bottom/sub text, font, size, color, letter
   spacing, bold; alignment (left/centre/right) and placement (above or
   below the QR) for the top and bottom text, so e.g. the headline can
   sit under the code; frame style (none, card, border, banner, rounded
   card, ticket dashed border), frame and accent colors, padding, corner
-  radius.
+  radius. Text sizes are measured against the shaped glyphs and fitted
+  once, so the preview, the PNG and the SVG all show the same sizes and
+  over-wide text scales down proportionally instead of being squashed.
 - **Sinhala text:** type සිංහල in any text field — it renders shaped
   (conjuncts and vowel signs) in the preview, PNG and SVG. The **Noto
   Sans Sinhala** font is available in the font list, every other font
