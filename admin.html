@@ -155,11 +155,13 @@
       <div class="card" style="margin-top:14px">
         <h2>Bulk field QRs — print a batch, stick them anywhere, claim on scan</h2>
         <p class="muted qr-hint">Creates anonymous sticker QRs (one trace id each) that all
-          open the same landing page. Print the sheet, cut the stickers, stick them anywhere.
-          Later, scan one while logged in here: the page shows the claim form — type the
-          location name (e.g. "Kandy bus stand") and the QR joins the tracked list under
-          that name. Until claimed it shows as <b>Unclaimed</b> in the saved list, its
-          scans still tracked.</p>
+          open the same landing page. <b>Every sticker carries the design currently in the
+          studio below</b> — frame, texts, colors, module shapes and the logo — exactly like
+          a normal designed QR; design the studio first, then create the batch. Print the
+          sheet, cut the stickers, stick them anywhere. Later, scan one while logged in here:
+          the page shows the claim form — type the location name (e.g. "Kandy bus stand")
+          and the QR joins the tracked list under that name. Until claimed it shows as
+          <b>Unclaimed</b> in the saved list, its scans still tracked.</p>
         <div class="preset-row">
           <label style="display:flex;gap:6px;align-items:center">How many
             <input type="number" id="bulk-count" min="1" max="100" value="12" style="width:72px">
@@ -170,6 +172,12 @@
           <button class="btn" type="button" id="bulk-create">Create batch</button>
           <button class="btn ghost" type="button" id="bulk-print" hidden>Print sticker sheet</button>
           <button class="btn ghost" type="button" id="bulk-clear" hidden>Clear batch</button>
+        </div>
+        <div class="preset-row">
+          <label style="display:flex;gap:6px;align-items:center;font-size:13px">
+            <input type="checkbox" id="bulk-caption" checked>
+            <span style="color:var(--muted)">Print each sticker's trace id under it — a damaged print can still be typed into the traceback box</span>
+          </label>
         </div>
         <p class="qr-warning" id="bulk-status" role="alert"></p>
         <div id="bulk-preview" class="bulk-preview" hidden></div>

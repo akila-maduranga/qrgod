@@ -7,16 +7,39 @@
 // QR joins the tracked list under that name. Until then it sits in the
 // list as "Unclaimed", its scans still being recorded.
 //
-// Body: { count: 1..100, prefix?: "field", destination? }
+// Body: { count: 1..100, prefix?: "field", destination?, design?: object }
 // Each QR gets: slug  <prefix>-<trace hex>   (unique, never typed by hand)
 //               trace_id TR-xxxxxxxx         (printed in the QR itself)
 //               name    "Unclaimed <trace_id>" (renamed at claim time)
+// `design` is the studio's current design snapshot (frame, texts, colors,
+// module styles) minus content: it is stored on every QR of the batch, so a
+// later "Load" of a claimed QR shows exactly the design that was printed
+// on its sticker.
 //
 // Requires the admin session cookie.
 
 import { getSql, ensureSchema, isAdmin, readJson, clean, newTraceId } from "../_lib.js";
 
 const MAX_BATCH = 100;
+// Design keys accepted into the DB: the studio state minus per-sticker
+// (content) and volatile (logo data URLs travel in a separate column).
+const DESIGN_KEYS = new Set([
+  "preset", "ecc", "margin", "fg", "fg2", "gradient", "gradientAngle",
+  "bg", "transparentBg", "moduleStyle", "moduleRotation", "moduleScale",
+  "eyeStyle", "eyeOuter", "eyeInner", "frame", "frameBg", "frameRadius",
+  "accent", "topText", "bottomText", "subText", "font", "textColor",
+  "textCase", "textEffect", "letterSpacing", "subWidth", "logoSize",
+  "logoX", "logoY", "logoShape", "logoFit", "logoBg", "logoClear",
+]);
+
+function sanitizeDesign(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const out = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (DESIGN_KEYS.has(k) && v !== null && v !== undefined) out[k] = v;
+  }
+  return Object.keys(out).length ? out : null;
+}
 
 export default async function handler(req, res) {
   if (req.method !== "POST") {
@@ -43,6 +66,8 @@ export default async function handler(req, res) {
 
     const qrs = [];
     let attempts = 0;
+    // Sanitized design snapshot stored on every QR of the batch.
+    const designJson = sanitizeDesign(body.design);
     while (qrs.length < count && attempts < count * 3) {
       attempts++;
       const traceId = newTraceId();
@@ -51,7 +76,8 @@ export default async function handler(req, res) {
       try {
         const rows = await sql`
           INSERT INTO saved_qrs (name, slug, destination, design, trace_id)
-          VALUES (${"Unclaimed " + traceId}, ${slug}, ${destination}, '{}'::jsonb, ${traceId})
+          VALUES (${"Unclaimed " + traceId}, ${slug}, ${destination},
+                  ${designJson ? JSON.stringify(designJson) : "{}"}::jsonb, ${traceId})
           RETURNING id, name, slug, destination, trace_id, created_at`;
         qrs.push(rows[0]);
       } catch (err) {

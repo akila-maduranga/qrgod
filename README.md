@@ -230,8 +230,25 @@ The QR tab's **Bulk field QRs** card creates a batch of 1–100 anonymous
 QRs, each with its own trace id, name "Unclaimed …", and a
 `<prefix>-<hex>` slug.
 
+- **Every sticker carries the design currently in the studio** — frame,
+  gradients, module and eye shapes, top/bottom/sub texts, and the studio's
+  live logo. Bulk codes are rendered through the exact same pipeline as a
+  normal designed QR, so "print a bulk" does not mean plain black-and-white
+  squares: design the studio first (pick a preset, tweak colors, drop in
+  the logo), then create the batch. Only the encoded content differs —
+  each sticker encodes its own `/t/<trace id>` link.
+- Field durability is enforced per sticker: error correction is raised to
+  at least **M** and the quiet zone to at least **3 modules**, whatever the
+  studio sliders say, so a dense design still scans after die-cutting.
+- The design snapshot is stored on every QR of the batch (the same design
+  JSON as a normal saved QR, minus the per-sticker content), so loading a
+  claimed QR later shows exactly the design that was printed on its
+  sticker.
 - **Print the sticker sheet** (the Print button shows only the stickers,
-  black on white, cut lines between them, three per row for A4).
+  cut lines between them, three per row for A4). With "print each sticker's
+  trace id" checked (default), each sticker also carries its trace id as a
+  small caption under it — a damaged print can still be typed into the
+  traceback box.
 - Stick them anywhere: walls, shops, events. Every sticker opens the
   normal landing page when scanned, and the scan is tracked under the
   QR's slug right away — the sticker works from the first public scan,

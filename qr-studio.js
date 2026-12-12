@@ -1896,14 +1896,19 @@
   });
 
   // ---- Bulk field QRs: create a batch, preview, print a sticker sheet ------
-  // Each sticker encodes /t/<its own trace id> using the same vendor QR
-  // encoder as the studio preview, so every printed code is a real,
-  // scannable QR. Print CSS (style.css) shows ONLY the sheet when printing.
+  // Each sticker is rendered through the SAME draw() pipeline as the studio
+  // preview: frame, gradients, module/eye shapes, top/bottom/sub texts and
+  // the studio's live logo all carry over — bulk codes look exactly like the
+  // normal designed ones. Only the encoded content differs: each sticker
+  // encodes /t/<its own trace id>, and each can carry its trace id as its
+  // sub text so the sheet stays identifiable after cutting. Print CSS
+  // (style.css) shows ONLY the sheet when printing.
   const bulkStatusEl = document.getElementById("bulk-status");
   const bulkPreviewEl = document.getElementById("bulk-preview");
   const bulkPrintBtn = document.getElementById("bulk-print");
   const bulkClearBtn = document.getElementById("bulk-clear");
   const bulkSheetEl = document.getElementById("bulk-print-sheet");
+  const bulkCaptionEl = document.getElementById("bulk-caption");
   let bulkQrs = [];
 
   function bulkTraceUrl(traceId) {
@@ -1913,66 +1918,78 @@
     return `${origin}/t/${traceId}`;
   }
 
-  // Render one sticker QR as a PNG data URL. Version is fixed at 3 with ECC
-  // M: the /t/… payload is ~45 chars, so v3 (up to 42 bytes at M) may need
-  // v4; the encoder auto-picks the version (qrcode(0,…)), we just draw the
-  // matrix with a quiet zone.
-  function renderBulkQr(traceId) {
-    const url = bulkTraceUrl(traceId);
-    const qr = qrcode(0, "M");
-    qr.addData(url);
-    qr.make();
-    const count = qr.getModuleCount();
-    const quiet = 4; // modules of quiet zone, print-safe
-    const px = 8;    // px per module
-    const size = (count + quiet * 2) * px;
+  // The design each sticker gets: the editor's current state (what you see
+  // in the preview canvas right now — preset, colors, frame, texts, logo),
+  // with the content swapped for this sticker's /t/ link. ECC is raised to
+  // at least M for print durability, and the quiet zone to at least 3
+  // modules so a dense sticker still scans after die-cutting.
+  function bulkDesignFor(traceId) {
+    const state = { ...currentState, ...readState() };
+    state.content = bulkTraceUrl(traceId);
+    if (state.preset) state.preset = "custom";
+    // Field durability: never print a bulk sticker below ECC M / 3 modules.
+    const eccRank = { L: 0, M: 1, Q: 2, H: 3 };
+    if ((eccRank[state.ecc] ?? 1) < eccRank.M) state.ecc = "M";
+    if ((Number(state.margin) || 0) < 3) state.margin = 3;
+    return state;
+  }
+
+  // Render one sticker at full design width. Returns the PNG data URL;
+  // throws only if the /t/ payload somehow cannot be encoded (it is short,
+  // so it never does at these ECC levels).
+  function renderBulkSticker(traceId) {
+    const state = bulkDesignFor(traceId);
+    const matrix = buildMatrix(state);
+    const lay = layout(state);
     const c = document.createElement("canvas");
-    c.width = size;
-    c.height = size;
-    const ctx = c.getContext("2d");
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, size, size);
-    ctx.fillStyle = "#000";
-    for (let r = 0; r < count; r++) {
-      for (let col = 0; col < count; col++) {
-        if (qr.isDark(r, col)) {
-          ctx.fillRect((col + quiet) * px, (r + quiet) * px, px, px);
-        }
-      }
-    }
-    return { url, dataUrl: c.toDataURL("image/png") };
+    c.width = 620;
+    c.height = Math.round((620 * lay.height) / lay.width);
+    draw(c.getContext("2d"), state, matrix, 620);
+    return { dataUrl: c.toDataURL("image/png"), height: c.height, width: c.width };
+  }
+
+  // Optional per-sticker caption: the trace id printed under each sticker,
+  // so a cut-apart sheet stays identifiable and one can be typed into the
+  // traceback box if its print is damaged.
+  function bulkCaption(q) {
+    if (!bulkCaptionEl || !bulkCaptionEl.checked) return "";
+    return `<code>${escHtml(q.trace_id)}</code>`;
   }
 
   function renderBulkPreview() {
     bulkPreviewEl.hidden = !bulkQrs.length;
     bulkPrintBtn.hidden = !bulkQrs.length;
     bulkClearBtn.hidden = !bulkQrs.length;
-    bulkPreviewEl.innerHTML = bulkQrs
+    const cards = bulkQrs
       .map(
         (q) => `<div class="bulk-sticker">
-          <img alt="QR for ${escHtml(q.trace_id)}" src="${renderBulkQr(q.trace_id).dataUrl}">
-          <code>${escHtml(q.trace_id)}</code>
+          <img alt="Field QR ${escHtml(q.trace_id)}" src="${renderBulkSticker(q.trace_id).dataUrl}">
+          ${bulkCaption(q)}
         </div>`
       )
       .join("");
-    // The hidden print sheet: same stickers, laid out for A4 with cut lines.
+    bulkPreviewEl.innerHTML = cards;
+    // The hidden print sheet: same designed stickers, 3 per row for A4,
+    // dashed cut lines, page-break-inside kept so a sticker never splits
+    // across pages.
     bulkSheetEl.innerHTML =
       `<style>
-        #bulk-print-sheet .sheet { font-family: Arial, sans-serif; color: #000; }
+        #bulk-print-sheet { font-family: Arial, sans-serif; color: #000; }
         #bulk-print-sheet .sticker {
-          display: inline-block; width: 33%; padding: 8px; text-align: center;
-          border: 1px dashed #999; page-break-inside: avoid;
+          display: inline-block; width: 32%; box-sizing: border-box;
+          padding: 6px; text-align: center; vertical-align: top;
+          border: 1px dashed #bbb; page-break-inside: avoid;
         }
-        #bulk-print-sheet img { width: 180px; height: 180px; }
-        #bulk-print-sheet code { font-size: 10px; }
+        #bulk-print-sheet img { width: 100%; max-width: 170px; height: auto; }
+        #bulk-print-sheet code { font-size: 9px; color: #333; }
       </style>
       <div class="sheet">
-        <p style="font-size:11px;margin:0 0 6px">Godzilla Cinegraph field QRs — stick anywhere, then scan &amp; claim with the location name from the admin panel.</p>` +
+        <p style="font-size:11px;margin:0 0 6px">Godzilla CineGraph field QRs — stick anywhere, then scan &amp; claim with a location name from the admin panel.</p>` +
       bulkQrs
         .map(
           (q) => `<div class="sticker">
-            <img alt="QR for ${escHtml(q.trace_id)}" src="${renderBulkQr(q.trace_id).dataUrl}">
-            <code>${escHtml(q.trace_id)}</code>
+            <img alt="Field QR ${escHtml(q.trace_id)}" src="${renderBulkSticker(q.trace_id).dataUrl}">
+            ${bulkCaption(q)}
           </div>`
         )
         .join("") +
@@ -1986,11 +2003,16 @@
     const prefix = prefixRaw || "field";
     document.getElementById("bulk-prefix").value = prefix;
     bulkStatusEl.textContent = `Creating ${count} QR${count > 1 ? "s" : ""}…`;
+    // Snapshot the batch's design (the editor state minus per-sticker
+    // content) so it travels with the QRs into the DB: a later "Load" of a
+    // claimed QR shows exactly the design that was printed on the sticker.
+    const design = { ...readState(), preset: "custom" };
+    delete design.content;
     try {
       const res = await fetch("/api/admin/bulk", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ count, prefix }),
+        body: JSON.stringify({ count, prefix, design }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
@@ -1999,7 +2021,7 @@
       }
       bulkQrs = data.qrs || [];
       bulkStatusEl.textContent =
-        `Created ${data.created} field QR${data.created > 1 ? "s" : ""} (named "Unclaimed …"). ` +
+        `Created ${data.created} field QR${data.created > 1 ? "s" : ""} with the current design (frame, texts${logoDataUrl ? ", logo" : ""}). ` +
         "Print the sticker sheet, stick them anywhere, then scan one while logged in here to claim it with a location name.";
       renderBulkPreview();
       loadSavedQrs();
@@ -2008,6 +2030,14 @@
     }
   }
   document.getElementById("bulk-create").addEventListener("click", createBulk);
+
+  // Re-render the batch when the caption toggle flips (design changes are
+  // picked up live because bulkDesignFor() re-reads the editor state).
+  if (bulkCaptionEl) {
+    bulkCaptionEl.addEventListener("change", () => {
+      if (bulkQrs.length) renderBulkPreview();
+    });
+  }
 
   bulkPrintBtn.addEventListener("click", () => window.print());
   bulkClearBtn.addEventListener("click", () => {
