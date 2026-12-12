@@ -268,6 +268,12 @@
   // Fit a text run to maxWidth by lowering the font size (never by
   // condensing glyphs, which fillText(maxWidth) would do). Returns the
   // final size; also returns the weight the run must be drawn with.
+  //
+  // The floor is a FRACTION of the requested size, not an absolute 12px:
+  // with a fixed floor every over-wide text ends up at the same rendered
+  // size no matter what the slider says, which makes the size slider look
+  // completely dead (only the card grows around it). Scaling the floor with
+  // the requested size keeps the slider meaningful even for long runs.
   function fitTextSize(text, size, weight, spacing, font, maxWidth) {
     const complex = isComplexScript(text);
     const w = complex ? "400" : weight; // synth bold smears complex scripts
@@ -275,13 +281,56 @@
     measureCtx.font = `${w} ${size}px ${font}`;
     try { measureCtx.letterSpacing = `${ls}px`; } catch (_) {}
     const width = measureCtx.measureText(text).width;
-    if (width <= maxWidth || width === 0) return { size, width, weight: w, complex, letterSpacing: ls };
+    if (width <= maxWidth || width === 0) return { size, width, requested: size, weight: w, complex, letterSpacing: ls };
     // Scale the font size proportionally to the measured width (rounded
     // down so it always fits) — one pass, no feedback loop.
-    const fit = Math.max(12, Math.floor((size * maxWidth) / width));
+    const floor = Math.max(10, Math.round(size * 0.32));
+    const fit = Math.max(floor, Math.floor((size * maxWidth) / width));
     measureCtx.font = `${w} ${fit}px ${font}`;
     try { measureCtx.letterSpacing = `${ls}px`; } catch (_) {}
-    return { size: fit, width: measureCtx.measureText(text).width, weight: w, complex, letterSpacing: ls };
+    return { size: fit, width: measureCtx.measureText(text).width, requested: size, weight: w, complex, letterSpacing: ls };
+  }
+
+  // Wrap a text run into lines that each fit maxWidth. Long runs WRAP onto
+  // more lines instead of being shrunk to a constant size — a proportional
+  // shrink would make the size slider dead for wide text (fit = size ×
+  // maxWidth / width is constant), while wrapping makes the slider do
+  // exactly what users expect: bigger size → bigger glyphs on more lines.
+  function wrapLines(text, size, weight, spacing, font, maxWidth) {
+    const complex = isComplexScript(text);
+    const w = complex ? "400" : weight;
+    const ls = complex ? 0 : spacing;
+    const setFont = (px) => {
+      measureCtx.font = `${w} ${px}px ${font}`;
+      try { measureCtx.letterSpacing = `${ls}px`; } catch (_) {}
+    };
+    setFont(size);
+    const width = measureCtx.measureText(text).width;
+    if (width <= maxWidth || !text.trim())
+      return { lines: [text], size, width, requested: size, weight: w, complex, letterSpacing: ls };
+    // Whitespace-separated wrap; complex scripts (Sinhala) also wrap on
+    // spaces — that is safe, unlike glyph-level letter spacing.
+    const words = text.split(/\s+/).filter(Boolean);
+    const lines = [];
+    let line = "";
+    for (const word of words) {
+      const candidate = line ? `${line} ${word}` : word;
+      if (measureCtx.measureText(candidate).width <= maxWidth || !line) {
+        line = candidate;
+      } else {
+        lines.push(line);
+        line = word;
+      }
+    }
+    if (line) lines.push(line);
+    if (lines.length <= 1) {
+      // single unwrappable word longer than the card: shrink just that
+      const floor = Math.max(10, Math.round(size * 0.32));
+      const fit = Math.max(floor, Math.floor((size * maxWidth) / width));
+      setFont(fit);
+      return { lines: [text], size: fit, width: measureCtx.measureText(text).width, requested: size, weight: w, complex, letterSpacing: ls };
+    }
+    return { lines, size, width: maxWidth, requested: size, weight: w, complex, letterSpacing: ls };
   }
 
   function layout(state) {
@@ -297,11 +346,19 @@
     // preview, the PNG and the SVG all use the exact same sizes.
     const aboveItems = [];
     const pushAbove = (text, rawSize, align) => {
-      const it = fitTextSize(text, rawSize, weight, state.letterSpacing, state.font, maxW);
-      it.text = text; it.align = align;
-      it.y = y + it.size / 2;
-      aboveItems.push(it);
-      y += it.size + 28;
+      const wr = wrapLines(text, rawSize, weight, state.letterSpacing, state.font, maxW);
+      const items = wr.lines.map((lineText, i) => {
+        const it = {
+          text: lineText, size: wr.size, requested: wr.requested, weight: wr.weight,
+          complex: wr.complex, letterSpacing: wr.letterSpacing, align,
+          wrapped: i > 0 || wr.lines.length > 1,
+        };
+        it.y = y + it.size / 2;
+        y += it.size + 8;
+        return it;
+      });
+      aboveItems.push(...items);
+      y += 20; // breathing room after the block
     };
     if (state.topText.trim() && state.topPos !== "bottom")
       pushAbove(state.topText, state.topSize, state.topAlign || "center");
@@ -314,36 +371,54 @@
     // ---- Below-QR text -----------------------------------------------------
     const belowItems = [];
     let banner = null;
-    if (state.bottomText.trim() && state.bottomPos !== "top") {
-      const it = fitTextSize(state.bottomText, state.bottomSize, weight, state.letterSpacing, state.font, maxW);
-      it.text = state.bottomText; it.align = state.bottomAlign || "center";
-      if (state.frame === "banner") {
-        const h = it.size + 44;
+    const pushBelow = (text, rawSize, align, opts) => {
+      const wr = wrapLines(text, rawSize, weight, state.letterSpacing, state.font, maxW);
+      const out = [];
+      if (opts && opts.banner) {
+        // banner keeps every line inside one pill of the total height
+        const h = wr.size * wr.lines.length + 16 * wr.lines.length + 24;
         banner = { x: p, y: y + 28, w: qrSize, h };
-        it.y = banner.y + h / 2;
-        it.banner = true;
-        belowItems.push(it);
+        wr.lines.forEach((lineText, i) => {
+          const it = {
+            text: lineText, size: wr.size, requested: wr.requested, weight: wr.weight,
+            complex: wr.complex, letterSpacing: wr.letterSpacing,
+            align: "center", banner: true,
+            y: banner.y + (h / wr.lines.length) * (i + 0.5),
+          };
+          out.push(it);
+        });
         y = banner.y + h;
       } else {
-        it.y = y + 30 + it.size / 2;
-        belowItems.push(it);
-        y += 30 + it.size;
+        wr.lines.forEach((lineText, i) => {
+          const it = {
+            text: lineText, size: wr.size, requested: wr.requested, weight: wr.weight,
+            complex: wr.complex, letterSpacing: wr.letterSpacing, align,
+          };
+          it.y = y + (i === 0 ? 30 : 8) + it.size / 2;
+          y += (i === 0 ? 30 : 8) + it.size;
+        });
       }
+      belowItems.push(...out);
+    };
+    if (state.bottomText.trim() && state.bottomPos !== "top") {
+      pushBelow(state.bottomText, state.bottomSize, state.bottomAlign || "center", { banner: state.frame === "banner" });
     }
     if (state.topText.trim() && state.topPos === "bottom") {
-      const it = fitTextSize(state.topText, state.topSize, weight, state.letterSpacing, state.font, maxW);
-      it.text = state.topText; it.align = state.topAlign || "center";
-      it.y = y + 30 + it.size / 2;
-      belowItems.push(it);
-      y += 30 + it.size;
+      pushBelow(state.topText, state.topSize, state.topAlign || "center");
     }
     const sub = state.subText.trim()
       ? (() => {
-        const it = fitTextSize(state.subText, state.subSize, weight, state.letterSpacing, state.font, maxW);
-        it.text = state.subText; it.align = "center";
-        it.y = y + 22 + it.size / 2;
-        y += 22 + it.size;
-        return it;
+        const wr = wrapLines(state.subText, state.subSize, weight, state.letterSpacing, state.font, maxW);
+        const items = wr.lines.map((lineText, i) => {
+          const it = {
+            text: lineText, size: wr.size, requested: wr.requested, weight: wr.weight,
+            complex: wr.complex, letterSpacing: wr.letterSpacing, align: "center",
+          };
+          it.y = y + (i === 0 ? 22 : 6) + it.size / 2;
+          y += (i === 0 ? 22 : 6) + it.size;
+          return it;
+        });
+        return items.length === 1 ? items[0] : items;
       })()
       : null;
     const height = y + vpad;
@@ -719,7 +794,8 @@
     // No fillText maxWidth argument: it would condense the glyphs and undo
     // the size fit above.
     ctx.textBaseline = "middle";
-    for (const item of [...lay.aboveItems, ...lay.belowItems, lay.sub].filter(Boolean)) {
+    const subItems = Array.isArray(lay.sub) ? lay.sub : lay.sub ? [lay.sub] : [];
+    for (const item of [...lay.aboveItems, ...lay.belowItems, ...subItems]) {
       ctx.font = `${item.weight} ${item.size}px ${state.font}`;
       try { ctx.letterSpacing = `${item.letterSpacing || 0}px`; } catch (_) {}
       ctx.fillStyle = item.banner
@@ -912,7 +988,8 @@
     // Text — same fitted sizes layout() produced for the canvas, so the SVG
     // export matches the PNG exactly. textLength would re-squish glyphs, so
     // it is only used as a safety net for complex scripts in odd viewers.
-    const items = [...lay.aboveItems, ...lay.belowItems, lay.sub].filter(Boolean);
+    const subItems = Array.isArray(lay.sub) ? lay.sub : lay.sub ? [lay.sub] : [];
+    const items = [...lay.aboveItems, ...lay.belowItems, ...subItems];
     for (const item of items) {
       const color = item.banner
         ? luminance(state.accent) > 0.35 ? "#000000" : "#ffffff"
@@ -1004,7 +1081,32 @@
     draw(canvas.getContext("2d"), state, matrix, 1000);
     canvas.style.cursor = logoDataUrl ? "grab" : "";
     canvas.style.touchAction = logoDataUrl ? "none" : "";
+    updateFitNotes(lay);
     warningEl.textContent = warnings(state, matrix).join(" ");
+  }
+
+  // Show "set 90 → fits 34" (or "→ 3 lines at 34") next to each size slider
+  // when the text had to be wrapped or scaled down. Without this the slider
+  // looks dead: raising it changes only the card, not the glyphs.
+  function updateFitNotes(lay) {
+    const first = (v) => (Array.isArray(v) ? v[0] : v);
+    const map = { top: first(lay.aboveItems), bottom: first(lay.belowItems), sub: first(lay.sub) };
+    const counts = { top: lay.aboveItems.length, bottom: lay.belowItems.length, sub: Array.isArray(lay.sub) ? lay.sub.length : lay.sub ? 1 : 0 };
+    for (const [key, it] of Object.entries(map)) {
+      const note = document.querySelector(`[data-fit-note="${key}"]`);
+      if (!note) continue;
+      const shrunk = it && it.size < it.requested;
+      const wrapped = counts[key] > 1;
+      if (shrunk || wrapped) {
+        const parts = [`set ${it.requested} → draws at ${it.size}`];
+        if (wrapped) parts.push(`${counts[key]} lines`);
+        note.textContent = parts.join(", ");
+        note.classList.add("active");
+      } else {
+        note.textContent = "";
+        note.classList.remove("active");
+      }
+    }
   }
 
   // ---- Events -------------------------------------------------------------

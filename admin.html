@@ -358,14 +358,17 @@
               <label>Top text size
                 <input type="range" data-qr="topSize" min="20" max="90" step="1" value="44">
                 <span class="range-value" data-value-for="topSize"></span>
+                <span class="size-fit-note" data-fit-note="top"></span>
               </label>
               <label>Bottom text size
                 <input type="range" data-qr="bottomSize" min="20" max="110" step="1" value="64">
                 <span class="range-value" data-value-for="bottomSize"></span>
+                <span class="size-fit-note" data-fit-note="bottom"></span>
               </label>
               <label>Sub text size
                 <input type="range" data-qr="subSize" min="14" max="60" step="1" value="30">
                 <span class="range-value" data-value-for="subSize"></span>
+                <span class="size-fit-note" data-fit-note="sub"></span>
               </label>
               <label>Letter spacing
                 <input type="range" data-qr="letterSpacing" min="0" max="20" step="1" value="2">
@@ -435,7 +438,8 @@
           <div class="qr-preview-wrap">
             <canvas id="imageqr-canvas" width="1000" height="1000"></canvas>
           </div>
-          <p class="qr-warning" id="imageqr-warning" role="alert"></p>
+          <p class="qr-warning" id="imageqr-status" role="alert" aria-live="polite"></p>
+          <p class="qr-warning" id="imageqr-warning" role="alert" hidden></p>
           <div class="qr-export">
             <label>Export size
               <select id="imageqr-export-size">
@@ -456,13 +460,13 @@
           <fieldset class="card">
             <legend>Image QR Maker</legend>
             <p class="muted qr-hint" style="margin-bottom:12px">
-              Turn a picture into a QR code: the modules are drawn using the image's own
-              brightness, so the code resembles the picture and still scans. Bold shapes on a
-              plain background work best.</p>
+              Turn a picture into a QR code: the image is halftoned through the modules, so the
+              code resembles the picture and still scans — a built-in scan check re-decodes the
+              result after every change. Bold shapes on a plain background work best.</p>
             <label>Link or text encoded in the QR
               <input type="text" id="imageqr-content" placeholder="https://www.godzillacinegraph.com/" spellcheck="false">
             </label>
-            <label>Image (PNG / JPG / WebP)
+            <label>Image (PNG / JPG / WebP / SVG) — or drop it on the preview / paste with Ctrl+V
               <input type="file" id="imageqr-file" accept="image/*">
             </label>
             <div class="preset-row" style="margin-top:10px">
@@ -471,23 +475,24 @@
             <div class="field-row">
               <label>Error correction
                 <select id="imageqr-ecc">
+                  <option value="L">L — low (more image detail)</option>
                   <option value="M">M — standard</option>
                   <option value="Q" selected>Q — high</option>
                   <option value="H">H — highest (safest)</option>
                 </select>
               </label>
-              <label>Detail (QR version 1–14)
-                <input type="range" id="imageqr-version" min="1" max="14" step="1" value="12">
+              <label>Detail (QR version)
+                <input type="range" id="imageqr-version" min="4" max="25" step="1" value="12">
                 <span class="range-value" data-value-for="imageqr-version"></span>
               </label>
             </div>
             <div class="field-row">
               <label>Contrast
-                <input type="range" id="imageqr-contrast" min="0.5" max="3" step="0.05" value="1.4">
+                <input type="range" id="imageqr-contrast" min="50" max="300" step="5" value="140">
                 <span class="range-value" data-value-for="imageqr-contrast"></span>
               </label>
               <label>Brightness
-                <input type="range" id="imageqr-brightness" min="-1" max="1" step="0.05" value="0">
+                <input type="range" id="imageqr-brightness" min="-100" max="100" step="5" value="0">
                 <span class="range-value" data-value-for="imageqr-brightness"></span>
               </label>
             </div>
@@ -495,34 +500,17 @@
               <label>Dot style
                 <select id="imageqr-dot-style">
                   <option value="square" selected>Square</option>
-                  <option value="dots">Dots</option>
-                  <option value="rounded">Rounded</option>
+                  <option value="dots">Round</option>
                 </select>
               </label>
-              <label>Dot size
-                <input type="range" id="imageqr-dot-size" min="70" max="100" step="1" value="100">
-                <span class="range-value" data-value-for="imageqr-dot-size"></span>
-              </label>
+              <label class="check"><input type="checkbox" id="imageqr-invert" checked> Invert image (dark ink stays dark)</label>
             </div>
-            <label class="check"><input type="checkbox" id="imageqr-invert" checked> Invert image (dark ink stays dark)</label>
             <div class="field-grid">
-              <label>Ink color (start) <input type="color" id="imageqr-ink1" value="#000000"></label>
+              <label>Ink color (start) <input type="color" id="imageqr-ink1" value="#0b0b1e"></label>
               <label>Ink color (end) <input type="color" id="imageqr-ink2" value="#3b2273"></label>
               <label>Background <input type="color" id="imageqr-bg" value="#ffffff"></label>
-              <label>Eye color <input type="color" id="imageqr-eye" value="#000000"></label>
             </div>
             <label class="check"><input type="checkbox" id="imageqr-ink-gradient" checked> Use ink gradient</label>
-            <label class="check"><input type="checkbox" id="imageqr-keep-eyes" checked> Solid, scannable corner eyes</label>
-            <div class="field-grid">
-              <label>Quiet zone (modules)
-                <input type="range" id="imageqr-margin" min="0" max="8" step="1" value="4">
-                <span class="range-value" data-value-for="imageqr-margin"></span>
-              </label>
-              <label>Image strength
-                <input type="range" id="imageqr-strength" min="0" max="100" step="1" value="100">
-                <span class="range-value" data-value-for="imageqr-strength"></span>
-              </label>
-            </div>
           </fieldset>
         </div>
       </div>
@@ -532,6 +520,7 @@
 
 <script src="/vendor/qrcode.js"></script>
 <script src="/vendor/qrcode-utf8.js"></script>
+<script src="/vendor/jsQR.min.js"></script>
 <script src="/admin.js"></script>
 <script src="/qr-studio.js"></script>
 <script src="/image-qr.js"></script>

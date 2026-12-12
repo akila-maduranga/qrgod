@@ -128,17 +128,23 @@ quiet zone, and oversized logos. Always test-scan before printing.
 The third tab in `/admin` (**Image QR**, or `/admin#image`) turns a
 picture into a QR code, entirely in the browser:
 
-- Upload an image and the modules are sized by the picture's local
-  brightness (halftone): dark areas of the image become big dots, light
-  areas small dots, so the code resembles the picture and still decodes.
-- Controls: link/text, error correction (M/Q/H), QR version 1–14
-  (detail), contrast, brightness, dot style (square/dots/rounded), dot
-  size, invert, ink start/end colors with gradient, background and eye
-  colors, quiet zone, and image strength (how strongly the picture
-  shows through).
-- The three corner finder eyes are always drawn solid and scannable
-  (toggleable) — the biggest reliability win over naive image QRs.
-- Export as PNG (512–4096 px) or as a vector SVG for print.
+- The image is **halftoned through the QR modules** with Floyd–Steinberg
+  error diffusion (the reference implementation's algorithm): the picture
+  is sampled into a 3×-per-module sub-cell grid, thresholded so the image
+  shows through as a halftone, while the centre sub-cell of every module
+  keeps the module's real value and the finder patterns, timing strip and
+  alignment blocks stay pure — that is what keeps it scannable.
+- **Built-in scan check**: after every change the canvas is re-decoded
+  with jsQR and the status line says whether the code actually decodes to
+  the entered link — no more guessing whether the picture broke the code.
+- Add the image by file picker, by dropping it on the preview, or by
+  pasting from the clipboard (Ctrl/Cmd+V); non-images are rejected with a
+  clear message.
+- Controls: link/text, error correction (L/M/Q/H), QR version 4–25
+  (detail), contrast, brightness, square or round dot style, invert, ink
+  start/end colors with gradient, background color.
+- Export as PNG (512–4096 px) or as a vector SVG (compact path, one
+  segment per horizontal run) for print.
 - This is a static code: the link is encoded directly, with no scan
   tracking. Keep the ink dark and the background light, leave the quiet
   zone clear, print at least 1.5 inches (4 cm) wide, and test on both

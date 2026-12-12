@@ -124,6 +124,10 @@ td.wrap { white-space: normal; min-width: 160px; }
 #qr-canvas.drop-target { outline: 3px dashed #8b7bff; outline-offset: -10px; cursor: copy; }
 .qr-preview-wrap { max-width: 100%; overflow-x: auto; }
 .qr-warning { color: #ffd28f; font-size: 13px; margin-top: 12px; min-height: 1.2em; }
+.qr-warning.ok { color: #7fe0b2; }
+.qr-warning.bad { color: #ff8a7a; }
+.size-fit-note { display: block; font-size: 11px; margin-top: 2px; color: #93a39b; }
+.size-fit-note.active { color: #ffd28f; }
 .qr-export { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-top: 8px; }
 .qr-hint { font-size: 12px; margin-top: 10px; }
 .qr-controls fieldset { border: 1px solid var(--line); }
