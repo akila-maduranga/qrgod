@@ -54,6 +54,8 @@
     subSize: 30,
     letterSpacing: 2,
     boldText: true,
+    textCase: "none",
+    textEffect: "none",
     topAlign: "center",
     bottomAlign: "center",
     topPos: "top",
@@ -134,6 +136,50 @@
       topText: "GODZILLA CINEGRAPH", bottomText: "SCAN ME",
       subText: "We Can Complete Your Idea",
     },
+    // ---- Poster layouts: full print-ready designs, one click each ----
+    "poster-event": {
+      // Elegant event poster: Playfair headline, big QR, date strip.
+      fg: "#1a1a2e", bg: "#ffffff", eyeOuter: "#1a1a2e", eyeInner: "#b8860b",
+      gradient: false, transparentBg: false, moduleStyle: "square",
+      eyeStyle: "square", moduleScale: 100,
+      frame: "border", frameBg: "#fffdf6", accent: "#b8860b",
+      textColor: "#1a1a2e", logoBg: "#fffdf6",
+      font: "'Playfair Display', Georgia, serif",
+      textCase: "upper", textEffect: "none", boldText: true, letterSpacing: 4,
+      topText: "GODZILLA FILM FESTIVAL", topSize: 80,
+      bottomText: "SCAN FOR TICKETS", bottomSize: 90,
+      subText: "21–23 MARCH 2026 · COLOMBO", subSize: 40,
+      framePadding: 64, frameRadius: 0,
+    },
+    "poster-promo": {
+      // Bold retail promo: Anton headline, inverted dark card, shadowed text.
+      fg: "#ff5a3c", fg2: "#3b2273", bg: "#ffffff",
+      eyeOuter: "#111111", eyeInner: "#ff5a3c",
+      gradient: true, gradientAngle: 135, transparentBg: false,
+      moduleStyle: "rounded", eyeStyle: "rounded", moduleScale: 96,
+      frame: "card", frameBg: "#111117", accent: "#ff5a3c",
+      textColor: "#ffffff", logoBg: "#ffffff",
+      font: "Anton, 'Space Grotesk', sans-serif",
+      textCase: "upper", textEffect: "shadow", boldText: true, letterSpacing: 2,
+      topText: "MEGA OPENING WEEK", topSize: 100,
+      bottomText: "SCAN FOR 20% OFF", bottomSize: 110,
+      subText: "godzillacinegraph.com", subSize: 36,
+      framePadding: 56, frameRadius: 24,
+    },
+    "poster-bold": {
+      // Bebas poster: huge type, dark card, gold accents.
+      fg: "#f5d017", fg2: "#f5d017", bg: "#111117", eyeOuter: "#f5d017",
+      eyeInner: "#ffffff", gradient: false, transparentBg: false,
+      moduleStyle: "dots", eyeStyle: "squircle", moduleScale: 96,
+      frame: "rounded", frameBg: "#0b0b16", accent: "#f5d017",
+      textColor: "#f5d017", logoBg: "#111117",
+      font: "'Bebas Neue', 'Space Grotesk', sans-serif",
+      textCase: "upper", textEffect: "none", boldText: true, letterSpacing: 6,
+      topText: "SCAN TO ENTER", topSize: 100,
+      bottomText: "GODZILLA CINEGRAPH", bottomSize: 110,
+      subText: "in cinemas december 2026", subSize: 42,
+      framePadding: 64, frameRadius: 32,
+    },
   };
 
   let logoDataUrl = null;
@@ -151,8 +197,11 @@
       else state[key] = el.value;
     }
     // Inject the Sinhala fallback into the font stack right after the
-    // first family (before the generic fallback), unless already there.
-    if (typeof state.font === "string" && !state.font.includes("Sinhala")) {
+    // first family (before the generic fallback), unless the stack already
+    // carries a Sinhala-capable family (Noto Sans/Serif Sinhala, Abhaya,
+    // Gemunu, Yaldevi, Maname, Stick No Bills all cover the script).
+    const SINHALA_FONT = /sinhala|abhaya|gemunu|yaldevi|maname|stick no bills/i;
+    if (typeof state.font === "string" && !SINHALA_FONT.test(state.font)) {
       state.font = state.font.replace(
         /,\s*(?=[^,]*$)/,
         `, ${SINHALA_FALLBACK}, `
@@ -344,9 +393,15 @@
     // ---- Above-QR text -----------------------------------------------------
     // Each item is fitted to the card width HERE, once, so the canvas
     // preview, the PNG and the SVG all use the exact same sizes.
+    // Apply the case transform BEFORE measuring/wrapping so the fitted
+    // widths match the drawn text.
+    const caseOf = (t) =>
+      state.textCase === "upper" ? t.toUpperCase()
+      : state.textCase === "lower" ? t.toLowerCase()
+      : t;
     const aboveItems = [];
     const pushAbove = (text, rawSize, align) => {
-      const wr = wrapLines(text, rawSize, weight, state.letterSpacing, state.font, maxW);
+      const wr = wrapLines(caseOf(text), rawSize, weight, state.letterSpacing, state.font, maxW);
       const items = wr.lines.map((lineText, i) => {
         const it = {
           text: lineText, size: wr.size, requested: wr.requested, weight: wr.weight,
@@ -372,7 +427,7 @@
     const belowItems = [];
     let banner = null;
     const pushBelow = (text, rawSize, align, opts) => {
-      const wr = wrapLines(text, rawSize, weight, state.letterSpacing, state.font, maxW);
+      const wr = wrapLines(caseOf(text), rawSize, weight, state.letterSpacing, state.font, maxW);
       const out = [];
       if (opts && opts.banner) {
         // banner keeps every line inside one pill of the total height
@@ -409,7 +464,7 @@
     }
     const sub = state.subText.trim()
       ? (() => {
-        const wr = wrapLines(state.subText, state.subSize, weight, state.letterSpacing, state.font, maxW);
+        const wr = wrapLines(caseOf(state.subText), state.subSize, weight, state.letterSpacing, state.font, maxW);
         const items = wr.lines.map((lineText, i) => {
           const it = {
             text: lineText, size: wr.size, requested: wr.requested, weight: wr.weight,
@@ -799,13 +854,32 @@
     for (const item of [...lay.aboveItems, ...lay.belowItems, ...subItems]) {
       ctx.font = `${item.weight} ${item.size}px ${state.font}`;
       try { ctx.letterSpacing = `${item.letterSpacing || 0}px`; } catch (_) {}
-      ctx.fillStyle = item.banner
+      const fill = item.banner
         ? luminance(state.accent) > 0.35 ? "#000000" : "#ffffff"
         : state.textColor;
       const align = item.align || "center";
       ctx.textAlign = align;
       const x = align === "left" ? lay.p : align === "right" ? lay.width - lay.p : lay.width / 2;
-      ctx.fillText(item.text, x, item.y);
+      if (state.textEffect === "shadow") {
+        ctx.shadowColor = "rgba(0,0,0,0.35)";
+        ctx.shadowBlur = Math.max(4, item.size * 0.08);
+        ctx.shadowOffsetY = Math.max(2, item.size * 0.04);
+      } else {
+        ctx.shadowColor = "transparent";
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+      }
+      if (state.textEffect === "outline") {
+        ctx.lineWidth = Math.max(1, item.size * 0.04);
+        ctx.strokeStyle = fill;
+        ctx.strokeText(item.text, x, item.y);
+      } else {
+        ctx.fillStyle = fill;
+        ctx.fillText(item.text, x, item.y);
+      }
+      ctx.shadowColor = "transparent";
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetY = 0;
       ctx.textAlign = "center";
     }
     ctx.restore();
@@ -1000,10 +1074,18 @@
       const x = item.align === "left" ? lay.p
         : item.align === "right" ? lay.width - lay.p
         : lay.width / 2;
+      // Match the canvas text effects: outline-only gets a stroked, unfilled
+      // text; shadow gets a soft drop shadow.
+      const effect =
+        state.textEffect === "outline"
+          ? `fill="none" stroke="${color}" stroke-width="${Math.max(1, item.size * 0.04)}"`
+          : state.textEffect === "shadow"
+          ? `fill="${color}" style="filter:drop-shadow(0 ${Math.max(2, item.size * 0.04)}px rgba(0,0,0,0.35))"`
+          : `fill="${color}"`;
       parts.push(
         `<text x="${x}" y="${item.y}" text-anchor="${anchor}" dominant-baseline="central" ` +
           `font-family="${escXml(state.font)}" font-size="${item.size}" font-weight="${item.weight}" ` +
-          `letter-spacing="${item.letterSpacing || 0}" fill="${color}">${escXml(item.text)}</text>`
+          `letter-spacing="${item.letterSpacing || 0}" ${effect}>${escXml(item.text)}</text>`
       );
     }
     parts.push("</svg>");
@@ -1084,6 +1166,7 @@
     canvas.style.touchAction = logoDataUrl ? "none" : "";
     updateFitNotes(lay);
     warningEl.textContent = warnings(state, matrix).join(" ");
+    updatePrintNote();
   }
 
   // Show "set 90 → fits 34" (or "→ 3 lines at 34") next to each size slider
@@ -1246,6 +1329,84 @@
     if (!currentMatrix) return;
     const svg = buildSvg(currentState, currentMatrix);
     download(new Blob([svg], { type: "image/svg+xml" }), filename("svg"));
+  });
+
+  // ---- Print / poster PNG export ---------------------------------------------
+  // Paper sizes in mm; the poster keeps the preview's proportions (texts and
+  // frame included) and the QR scales to full print resolution — vector-crisp
+  // modules, no upscaling blur. The QR is always at least 2 cm wide on paper
+  // (the practical scan floor) and the sheet gets a 10 mm bleed-free margin.
+  const PAPER_MM = {
+    a4: [210, 297], a3: [297, 420], a2: [420, 594], a1: [594, 841],
+    letter: [215.9, 279.4], tabloid: [279.4, 431.8],
+    photo4x6: [101.6, 152.4], flyer5x7: [127, 177.8],
+  };
+
+  function printLayout() {
+    const paper = PAPER_MM[document.getElementById("print-paper").value] || PAPER_MM.a4;
+    const dpi = Number(document.getElementById("print-dpi").value);
+    const lay = layout(currentState);
+    // Fit the poster proportions into the paper, centered, 10 mm margin.
+    const MARGIN_MM = 10;
+    const availW = paper[0] - MARGIN_MM * 2;
+    const availH = paper[1] - MARGIN_MM * 2;
+    const ratio = lay.width / lay.height;
+    let posterW = availW;
+    let posterH = posterW / ratio;
+    if (posterH > availH) { posterH = availH; posterW = posterH * ratio; }
+    // Minimum print scale for the QR: at least 2 cm wide on the sheet.
+    const qrOnPaperMM = (posterW * lay.qrSize) / lay.width;
+    const scaleUp = qrOnPaperMM < 20 ? 20 / qrOnPosterMM : 1;
+    if (scaleUp > 1) {
+      posterW = Math.min(availW, posterW * scaleUp);
+      posterH = posterW / ratio;
+    }
+    return {
+      paper, dpi, lay,
+      pxW: Math.round(paper[0] / 25.4 * dpi),
+      pxH: Math.round(paper[1] / 25.4 * dpi),
+      posterWmm: posterW, posterHmm: posterH,
+      // Offset of the poster area inside the full-paper canvas (mm → px),
+      // centered both ways.
+      offX: Math.round((paper[0] - posterW) / 2 / 25.4 * dpi),
+      offY: Math.round((paper[1] - posterH) / 2 / 25.4 * dpi),
+    };
+  }
+
+  function updatePrintNote() {
+    const note = document.getElementById("print-size-note");
+    if (!note || !currentState) return;
+    const p = printLayout();
+    const qrMm = (p.posterWmm * p.lay.qrSize) / p.lay.width;
+    note.textContent =
+      `${p.paper[0]} × ${p.paper[1]} mm at ${p.dpi} DPI → ${p.pxW} × ${p.pxH} px. ` +
+      `QR prints ≈ ${qrMm.toFixed(0)} mm wide — scans from about ${(qrMm * 10).toFixed(0)} cm away.`;
+  }
+
+  ["print-paper", "print-dpi"].forEach((id) => {
+    document.getElementById(id).addEventListener("change", updatePrintNote);
+  });
+
+  document.getElementById("print-download-png").addEventListener("click", () => {
+    if (!currentMatrix) return;
+    const p = printLayout();
+    const out = document.createElement("canvas");
+    out.width = p.pxW;
+    out.height = p.pxH;
+    const c2 = out.getContext("2d");
+    // White paper (paper is printed edge-to-edge; the poster itself carries
+    // its own background), then the poster drawn at print scale, centered.
+    c2.fillStyle = "#ffffff";
+    c2.fillRect(0, 0, p.pxW, p.pxH);
+    const posterWpx = Math.round(p.posterWmm / 25.4 * p.dpi);
+    c2.save();
+    c2.translate(p.offX, p.offY);
+    draw(c2, currentState, currentMatrix, posterWpx);
+    c2.restore();
+    out.toBlob(
+      (blob) => blob && download(blob, `${filename("print")}-${p.paper[0]}x${p.paper[1]}mm-${p.dpi}dpi.png`),
+      "image/png"
+    );
   });
 
   // ---- Design file: export / import / undo / randomize --------------------
@@ -1499,31 +1660,34 @@
       (q) =>
         !query ||
         q.name.toLowerCase().includes(query) ||
-        q.slug.toLowerCase().includes(query)
+        q.slug.toLowerCase().includes(query) ||
+        (q.trace_id || "").toLowerCase().includes(query)
     );
     savedTable.innerHTML =
-      "<thead><tr><th>Name</th><th>Tracking link</th><th>Scans</th><th>Unique</th>" +
+      "<thead><tr><th>Name</th><th>Tracking link</th><th>Trace</th><th>Scans</th><th>Unique</th>" +
       "<th>Clicks</th><th>Last scan</th><th></th></tr></thead><tbody>" +
       (rows.length
         ? rows
             .map(
               (q) => `<tr>
-                <td class="wrap"><b>${escHtml(q.name)}</b>${q.id === currentQrId ? ' <span class="muted">(editing)</span>' : ""}</td>
+                <td class="wrap"><b>${escHtml(q.name)}</b>${q.id === currentQrId ? ' <span class="muted">(editing)</span>' : ""}${!q.claimed_at ? ' <span class="badge-unclaimed">Unclaimed</span>' : ""}</td>
                 <td>/q/${escHtml(q.slug)}</td>
-                <td>${escHtml(q.scans)}</td>
-                <td>${escHtml(q.unique_visitors)}</td>
-                <td>${escHtml(q.clicks)}</td>
+                <td title="Print /t/${escHtml(q.trace_id || "")} on the poster to trace it back">${escHtml(q.trace_id || "—")}</td>
+                <td>${escHtml(q.scans ?? 0)}</td>
+                <td>${escHtml(q.unique_visitors ?? 0)}</td>
+                <td>${escHtml(q.clicks ?? 0)}</td>
                 <td>${escHtml(fmtDate(q.last_scan_at))}</td>
                 <td>
                   <button class="btn ghost small" type="button" data-qr-load="${q.id}">Load</button>
                   <button class="btn ghost small" type="button" data-qr-duplicate="${q.id}">Duplicate</button>
                   <button class="btn ghost small" type="button" data-qr-copy="${escHtml(q.slug)}">Copy link</button>
+                  <button class="btn ghost small" type="button" data-qr-copy-trace="${escHtml(q.trace_id || "")}">Copy trace link</button>
                   <button class="btn ghost small danger" type="button" data-qr-delete="${q.id}">Delete</button>
                 </td>
               </tr>`
             )
             .join("")
-        : `<tr><td colspan="7" class="muted">No saved QR codes yet. Design one below, name it, and save it.</td></tr>`) +
+        : `<tr><td colspan="8" class="muted">No saved QR codes yet. Design one below, name it, and save it.</td></tr>`) +
       "</tbody>";
   }
 
@@ -1622,7 +1786,10 @@
       currentQrId = data.qr.id;
       saveStatusEl.textContent =
         `Saved "${data.qr.name}". Download the PNG/SVG below — scans of /q/${data.qr.slug} ` +
-        "will show under this name in the stats.";
+        "will show under this name in the stats. " +
+        (data.qr.trace_id
+          ? `Trace id ${data.qr.trace_id} — print /t/${data.qr.trace_id} on the poster to identify it later.`
+          : "");
       loadSavedQrs();
     } catch (_) {
       saveStatusEl.textContent = "Could not save — check the database connection.";
@@ -1633,6 +1800,7 @@
     const loadBtn = event.target.closest("[data-qr-load]");
     const dupBtn = event.target.closest("[data-qr-duplicate]");
     const copyBtn = event.target.closest("[data-qr-copy]");
+    const copyTraceBtn = event.target.closest("[data-qr-copy-trace]");
     const deleteBtn = event.target.closest("[data-qr-delete]");
     if (loadBtn || dupBtn) {
       const id = Number((loadBtn || dupBtn).getAttribute(loadBtn ? "data-qr-load" : "data-qr-duplicate"));
@@ -1645,6 +1813,18 @@
       try {
         await navigator.clipboard.writeText(link);
         saveStatusEl.textContent = `Copied ${link}`;
+      } catch (_) {
+        saveStatusEl.textContent = link;
+      }
+      return;
+    }
+    if (copyTraceBtn) {
+      const trace = copyTraceBtn.getAttribute("data-qr-copy-trace");
+      if (!trace) return;
+      const link = `${trackingUrl(trace).replace(/\/q\/.*$/, "")}/t/${trace}`;
+      try {
+        await navigator.clipboard.writeText(link);
+        saveStatusEl.textContent = `Copied trace link ${link}`;
       } catch (_) {
         saveStatusEl.textContent = link;
       }
@@ -1668,6 +1848,174 @@
       saveStatusEl.textContent = "Deleted.";
       loadSavedQrs();
     }
+  });
+
+  // ---- Traceback: look a printed code up by its trace id -------------------
+  // Accepts a bare trace id (TR-…) or a pasted /t/… link; on a hit, loads the
+  // QR record into the editor so its name can be fixed right away. The GET
+  // /api/trace endpoint is admin-only — the panel's session cookie is what
+  // authorizes it.
+  const traceLookupEl = document.getElementById("trace-lookup");
+  const traceStatusEl = document.getElementById("trace-lookup-status");
+  async function lookupTrace() {
+    if (!traceLookupEl || !traceStatusEl) return;
+    const raw = traceLookupEl.value.trim().toLowerCase();
+    const traceId = (raw.match(/tr-[a-z0-9-]{2,32}/) || [])[0];
+    if (!traceId) {
+      traceStatusEl.textContent = "Paste a trace id like TR-a1b2c3d4 or a /t/ link.";
+      return;
+    }
+    traceStatusEl.textContent = "Looking up…";
+    try {
+      const res = await fetch(`/api/trace?trace_id=${encodeURIComponent(traceId)}`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok || !data.qr) {
+        traceStatusEl.textContent =
+          res.status === 404
+            ? "No saved QR matches this trace id — it may have been deleted, or the session expired (log in again)."
+            : data.error || "No saved QR matches this trace id.";
+        return;
+      }
+      const qr = savedQrs.find((q) => q.id === data.qr.id);
+      if (qr) {
+        loadSavedQr(qr, false);
+        traceStatusEl.textContent =
+          `Found: "${data.qr.name}" (/q/${data.qr.slug}) — loaded into the editor above. ` +
+          "Rename it and press Save QR to update the record.";
+      } else {
+        traceStatusEl.textContent =
+          `Found: "${data.qr.name}" (/q/${data.qr.slug}). Reload this page to load it into the editor.`;
+      }
+    } catch (_) {
+      traceStatusEl.textContent = "Lookup failed — check the database connection.";
+    }
+  }
+  document.getElementById("trace-lookup-btn").addEventListener("click", lookupTrace);
+  traceLookupEl.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") lookupTrace();
+  });
+
+  // ---- Bulk field QRs: create a batch, preview, print a sticker sheet ------
+  // Each sticker encodes /t/<its own trace id> using the same vendor QR
+  // encoder as the studio preview, so every printed code is a real,
+  // scannable QR. Print CSS (style.css) shows ONLY the sheet when printing.
+  const bulkStatusEl = document.getElementById("bulk-status");
+  const bulkPreviewEl = document.getElementById("bulk-preview");
+  const bulkPrintBtn = document.getElementById("bulk-print");
+  const bulkClearBtn = document.getElementById("bulk-clear");
+  const bulkSheetEl = document.getElementById("bulk-print-sheet");
+  let bulkQrs = [];
+
+  function bulkTraceUrl(traceId) {
+    const origin = location.origin.startsWith("http")
+      ? location.origin
+      : "https://qr.godzillacinegraph.com";
+    return `${origin}/t/${traceId}`;
+  }
+
+  // Render one sticker QR as a PNG data URL. Version is fixed at 3 with ECC
+  // M: the /t/… payload is ~45 chars, so v3 (up to 42 bytes at M) may need
+  // v4; the encoder auto-picks the version (qrcode(0,…)), we just draw the
+  // matrix with a quiet zone.
+  function renderBulkQr(traceId) {
+    const url = bulkTraceUrl(traceId);
+    const qr = qrcode(0, "M");
+    qr.addData(url);
+    qr.make();
+    const count = qr.getModuleCount();
+    const quiet = 4; // modules of quiet zone, print-safe
+    const px = 8;    // px per module
+    const size = (count + quiet * 2) * px;
+    const c = document.createElement("canvas");
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = "#000";
+    for (let r = 0; r < count; r++) {
+      for (let col = 0; col < count; col++) {
+        if (qr.isDark(r, col)) {
+          ctx.fillRect((col + quiet) * px, (r + quiet) * px, px, px);
+        }
+      }
+    }
+    return { url, dataUrl: c.toDataURL("image/png") };
+  }
+
+  function renderBulkPreview() {
+    bulkPreviewEl.hidden = !bulkQrs.length;
+    bulkPrintBtn.hidden = !bulkQrs.length;
+    bulkClearBtn.hidden = !bulkQrs.length;
+    bulkPreviewEl.innerHTML = bulkQrs
+      .map(
+        (q) => `<div class="bulk-sticker">
+          <img alt="QR for ${escHtml(q.trace_id)}" src="${renderBulkQr(q.trace_id).dataUrl}">
+          <code>${escHtml(q.trace_id)}</code>
+        </div>`
+      )
+      .join("");
+    // The hidden print sheet: same stickers, laid out for A4 with cut lines.
+    bulkSheetEl.innerHTML =
+      `<style>
+        #bulk-print-sheet .sheet { font-family: Arial, sans-serif; color: #000; }
+        #bulk-print-sheet .sticker {
+          display: inline-block; width: 33%; padding: 8px; text-align: center;
+          border: 1px dashed #999; page-break-inside: avoid;
+        }
+        #bulk-print-sheet img { width: 180px; height: 180px; }
+        #bulk-print-sheet code { font-size: 10px; }
+      </style>
+      <div class="sheet">
+        <p style="font-size:11px;margin:0 0 6px">Godzilla Cinegraph field QRs — stick anywhere, then scan &amp; claim with the location name from the admin panel.</p>` +
+      bulkQrs
+        .map(
+          (q) => `<div class="sticker">
+            <img alt="QR for ${escHtml(q.trace_id)}" src="${renderBulkQr(q.trace_id).dataUrl}">
+            <code>${escHtml(q.trace_id)}</code>
+          </div>`
+        )
+        .join("") +
+      `</div>`;
+  }
+
+  async function createBulk() {
+    const count = Math.max(1, Math.min(100, Number(document.getElementById("bulk-count").value) || 0));
+    const prefixRaw = (document.getElementById("bulk-prefix").value || "field")
+      .toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
+    const prefix = prefixRaw || "field";
+    document.getElementById("bulk-prefix").value = prefix;
+    bulkStatusEl.textContent = `Creating ${count} QR${count > 1 ? "s" : ""}…`;
+    try {
+      const res = await fetch("/api/admin/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ count, prefix }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        bulkStatusEl.textContent = data.error || "Could not create the batch.";
+        return;
+      }
+      bulkQrs = data.qrs || [];
+      bulkStatusEl.textContent =
+        `Created ${data.created} field QR${data.created > 1 ? "s" : ""} (named "Unclaimed …"). ` +
+        "Print the sticker sheet, stick them anywhere, then scan one while logged in here to claim it with a location name.";
+      renderBulkPreview();
+      loadSavedQrs();
+    } catch (_) {
+      bulkStatusEl.textContent = "Could not create the batch — check the database connection.";
+    }
+  }
+  document.getElementById("bulk-create").addEventListener("click", createBulk);
+
+  bulkPrintBtn.addEventListener("click", () => window.print());
+  bulkClearBtn.addEventListener("click", () => {
+    // Only clears the local preview; the QRs stay saved and claimable.
+    bulkQrs = [];
+    bulkSheetEl.innerHTML = "";
+    bulkStatusEl.textContent = "Cleared this preview (the QRs remain in the saved list above).";
+    renderBulkPreview();
   });
 
   load();

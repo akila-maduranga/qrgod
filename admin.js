@@ -64,16 +64,24 @@ function filterLabel(slug, qrName) {
 function fillFilter(data) {
   const select = document.getElementById("qr-filter");
   const qrs = data.qrs || [];
+  // Saved QRs first (most recently updated), then built-ins with scans.
+  // Zero-scan QRs still appear — that is the point: made codes show up
+  // before anyone scans them.
+  const sorted = [...qrs].sort((a, b) => {
+    const aSaved = a.qr_name ? 0 : 1, bSaved = b.qr_name ? 0 : 1;
+    if (aSaved !== bSaved) return aSaved - bSaved;
+    return (b.scans || 0) - (a.scans || 0);
+  });
   const options = [`<option value="all">All QR codes</option>`]
     .concat(
-      qrs.map(
+      sorted.map(
         (q) =>
-          `<option value="${esc(q.slug)}">${esc(filterLabel(q.slug, q.qr_name))} — ${q.scans} scans</option>`
+          `<option value="${esc(q.slug)}">${esc(filterLabel(q.slug, q.qr_name))} — ${q.scans || 0} scans</option>`
       )
     )
     .join("");
   select.innerHTML = options;
-  select.value = qrs.some((q) => q.slug === currentFilter) ? currentFilter : "all";
+  select.value = sorted.some((q) => q.slug === currentFilter) ? currentFilter : "all";
   if (select.value !== currentFilter) currentFilter = "all";
 }
 

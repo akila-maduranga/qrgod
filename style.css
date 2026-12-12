@@ -57,6 +57,19 @@ footer a:hover { color: var(--text); }
 @media (prefers-reduced-motion: reduce) { .hero { animation: none; } }
 
 /* Linktree-style contact buttons */
+/* Traceback banner (shown when a /t/<trace_id> printed code is scanned) */
+.trace-banner {
+  margin: 0 auto 4px;
+  padding: 10px 14px;
+  border: 1px solid rgba(139, 123, 255, 0.55);
+  border-radius: 12px;
+  background: rgba(139, 123, 255, 0.12);
+  color: var(--text);
+  font-size: 14px;
+  text-align: center;
+  max-width: 520px;
+}
+.trace-banner a { color: #8b7bff; }
 .tagline { color: var(--muted); margin-top: 14px; }
 .links { display: flex; flex-direction: column; gap: 12px; width: 100%; margin-top: 32px; }
 .link {
@@ -192,3 +205,44 @@ td.wrap { white-space: normal; min-width: 160px; }
 
 /* Design file buttons in the studio */
 .file-btn { position: relative; overflow: hidden; cursor: pointer; }
+
+/* Bulk field QRs: sticker-sheet preview + print layout */
+.bulk-preview {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+.bulk-sticker {
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  padding: 10px;
+  text-align: center;
+  background: rgba(255,255,255,.03);
+}
+.bulk-sticker img { width: 100%; height: auto; image-rendering: pixelated; }
+.bulk-sticker code {
+  display: block; margin-top: 6px; font-size: 11px; color: var(--muted);
+  word-break: break-all;
+}
+#bulk-print-sheet {
+  position: fixed; left: -9999px; top: 0; /* off-screen until print */
+}
+
+/* When printing, show ONLY the sticker sheet, black on white, no UI. */
+@media print {
+  body > *:not(#bulk-print-sheet) { display: none !important; }
+  #bulk-print-sheet { position: static !important; display: block !important; }
+}
+
+/* Unclaimed badge for bulk field QRs not yet named by a scan */
+.badge-unclaimed {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 8px;
+  font-size: 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(94,231,255,.4);
+  color: #5ee7ff;
+  background: rgba(94,231,255,.08);
+}

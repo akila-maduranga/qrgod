@@ -5,12 +5,14 @@
 //   DELETE delete a saved QR { id } (its past scans stay in the stats)
 // A saved QR encodes https://YOUR-DOMAIN/q/<slug>; scans of that link are
 // recorded with campaign = slug, so every named QR is tracked on its own.
+// Every QR also carries a stable trace_id (/t/<trace_id> on the printed
+// code) that survives slug renames — see api/admin/trace.js.
 // Requires the admin session cookie.
 
-import { getSql, ensureSchema, isAdmin, readJson, clean } from "../_lib.js";
+import { getSql, ensureSchema, isAdmin, readJson, clean, newTraceId } from "../_lib.js";
 
 const RESERVED = new Set([
-  "admin", "api", "q", "general", "card", "flyer", "poster", "store",
+  "admin", "api", "q", "t", "general", "card", "flyer", "poster", "store",
   "portfolio", "contact", "vendor", "style", "app", "index",
 ]);
 
@@ -33,6 +35,12 @@ function validDestination(value) {
   }
 }
 
+// Per-QR stats are joined WITHOUT fan-out: scans and clicks are
+// pre-aggregated in subqueries, so a QR with 50 scans and 20 clicks stays
+// one row (the old double LEFT JOIN multiplied rows and inflated counts).
+// Every saved QR is listed even with zero scans — that is how "made" QRs
+// show up in the dashboard before anyone scans them.
+
 export default async function handler(req, res) {
   if (!isAdmin(req)) {
     return res.status(401).json({ ok: false, error: "Not logged in" });
@@ -51,15 +59,22 @@ export default async function handler(req, res) {
       const qrs = await sql`
         SELECT
           q.id, q.name, q.slug, q.destination, q.design, q.logo_data_url,
-          q.created_at, q.updated_at,
-          COUNT(DISTINCT s.id)::int AS scans,
-          COUNT(DISTINCT s.visitor_hash)::int AS unique_visitors,
-          COUNT(DISTINCT c.id)::int AS clicks,
-          MAX(s.created_at) AS last_scan_at
+          q.trace_id, q.claimed_at, q.created_at, q.updated_at,
+          COALESCE(s.cnt, 0)::int AS scans,
+          COALESCE(s.uniq, 0)::int AS unique_visitors,
+          COALESCE(c.cnt, 0)::int AS clicks,
+          s.last_scan_at
         FROM saved_qrs q
-        LEFT JOIN scans s ON s.campaign = q.slug
-        LEFT JOIN clicks c ON c.campaign = q.slug
-        GROUP BY q.id
+        LEFT JOIN (
+          SELECT campaign,
+                 COUNT(*)::int AS cnt,
+                 COUNT(DISTINCT visitor_hash)::int AS uniq,
+                 MAX(created_at) AS last_scan_at
+          FROM scans GROUP BY campaign
+        ) s ON s.campaign = q.slug
+        LEFT JOIN (
+          SELECT campaign, COUNT(*)::int AS cnt FROM clicks GROUP BY campaign
+        ) c ON c.campaign = q.slug
         ORDER BY q.updated_at DESC
         LIMIT 200`;
       return res.status(200).json({ ok: true, qrs });
@@ -99,22 +114,26 @@ export default async function handler(req, res) {
       const id = Number(body.id) || null;
       let rows;
       if (id) {
+        // trace_id is immutable here: it survives renames so printed codes
+        // keep pointing at the same QR record.
         rows = await sql`
           UPDATE saved_qrs
           SET name = ${name}, slug = ${slug}, destination = ${destination},
               design = ${JSON.stringify(design)}::jsonb,
               logo_data_url = ${logoDataUrl}, updated_at = now()
           WHERE id = ${id}
-          RETURNING id, name, slug, destination, created_at, updated_at`;
+          RETURNING id, name, slug, destination, trace_id, created_at, updated_at`;
         if (!rows.length) {
           return res.status(404).json({ ok: false, error: "Saved QR not found" });
         }
       } else {
         rows = await sql`
-          INSERT INTO saved_qrs (name, slug, destination, design, logo_data_url)
+          INSERT INTO saved_qrs (name, slug, destination, design, logo_data_url, trace_id)
           VALUES (${name}, ${slug}, ${destination},
-                  ${JSON.stringify(design)}::jsonb, ${logoDataUrl})
-          RETURNING id, name, slug, destination, created_at, updated_at`;
+                  ${JSON.stringify(design)}::jsonb, ${logoDataUrl}, ${newTraceId()})
+          RETURNING id, name, slug, destination, trace_id, created_at, updated_at`;
+        // New slug colliding with an existing one (23505) is surfaced as 409
+        // by the catch below, same as before.
       }
       return res.status(200).json({ ok: true, qr: rows[0] });
     }

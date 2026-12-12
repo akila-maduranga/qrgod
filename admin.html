@@ -9,10 +9,11 @@
 <title>Godzilla Cinegraph | QR Admin</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&family=Noto+Sans+Sinhala:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&family=Noto+Sans+Sinhala:wght@400;700&family=Noto+Serif+Sinhala:wght@400;700&family=Abhaya+Libre&family=Gemunu+Libre:wght@400;700&family=Yaldevi:wght@400;700&family=Maname&family=Stick+No+Bills&family=Anton&family=Bebas+Neue&family=Archivo+Black&family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,700&family=Abril+Fatface&family=Lobster&family=Pacifico&family=Righteous&family=Oswald:wght@300;500;700&family=DM+Serif+Display:ital@0;1&family=Caveat:wght@400;700&family=Alfa+Slab+One&family=Bungee&display=swap">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body class="admin">
+<div id="bulk-print-sheet"></div>
 <div class="glow" aria-hidden="true"></div>
 
 <div class="admin-wrap">
@@ -138,6 +139,42 @@
         <div class="table-scroll"><table id="saved-qr-table"></table></div>
       </div>
 
+      <div class="card" style="margin-top:14px">
+        <h2>Traceback — identify a printed QR by scanning it</h2>
+        <p class="muted qr-hint">Tracing and editing are admin-only: the public side of a
+          <b>/t/…</b> scan is just the normal landing page, with no name or claim form —
+          only a logged-in admin session sees the QR's record. Scan any printed code's
+          trace link, or paste a trace id here, to identify it and edit its name.</p>
+        <div class="preset-row">
+          <input type="text" id="trace-lookup" placeholder="Paste a trace id, e.g. TR-a1b2c3d4, or a /t/… link" class="qr-search" spellcheck="false">
+          <button class="btn ghost" type="button" id="trace-lookup-btn">Look up</button>
+        </div>
+        <p class="qr-warning" id="trace-lookup-status" role="alert"></p>
+      </div>
+
+      <div class="card" style="margin-top:14px">
+        <h2>Bulk field QRs — print a batch, stick them anywhere, claim on scan</h2>
+        <p class="muted qr-hint">Creates anonymous sticker QRs (one trace id each) that all
+          open the same landing page. Print the sheet, cut the stickers, stick them anywhere.
+          Later, scan one while logged in here: the page shows the claim form — type the
+          location name (e.g. "Kandy bus stand") and the QR joins the tracked list under
+          that name. Until claimed it shows as <b>Unclaimed</b> in the saved list, its
+          scans still tracked.</p>
+        <div class="preset-row">
+          <label style="display:flex;gap:6px;align-items:center">How many
+            <input type="number" id="bulk-count" min="1" max="100" value="12" style="width:72px">
+          </label>
+          <label style="display:flex;gap:6px;align-items:center">Slug prefix
+            <input type="text" id="bulk-prefix" value="field" maxlength="40" spellcheck="false" style="width:110px">
+          </label>
+          <button class="btn" type="button" id="bulk-create">Create batch</button>
+          <button class="btn ghost" type="button" id="bulk-print" hidden>Print sticker sheet</button>
+          <button class="btn ghost" type="button" id="bulk-clear" hidden>Clear batch</button>
+        </div>
+        <p class="qr-warning" id="bulk-status" role="alert"></p>
+        <div id="bulk-preview" class="bulk-preview" hidden></div>
+      </div>
+
       <div class="qr-layout">
         <div class="card qr-preview-card">
           <div class="qr-preview-wrap">
@@ -151,6 +188,7 @@
                 <option value="1024" selected>1024 px</option>
                 <option value="2048">2048 px</option>
                 <option value="4096">4096 px (print)</option>
+                <option value="8192">8192 px (large poster)</option>
               </select>
             </label>
             <button class="btn" id="qr-download-png" type="button">Download PNG</button>
@@ -170,6 +208,9 @@
               <button class="btn ghost" type="button" data-preset="neon-night">Neon night</button>
               <button class="btn ghost" type="button" data-preset="sunset-fade">Sunset fade</button>
               <button class="btn ghost" type="button" data-preset="gold-lux">Gold lux</button>
+              <button class="btn ghost" type="button" data-preset="poster-event">Poster: event</button>
+              <button class="btn ghost" type="button" data-preset="poster-promo">Poster: promo</button>
+              <button class="btn ghost" type="button" data-preset="poster-bold">Poster: bold</button>
               <button class="btn ghost" type="button" id="qr-reset">Reset</button>
             </div>
           </fieldset>
@@ -344,29 +385,70 @@
             <div class="field-grid">
               <label>Font
                 <select data-qr="font">
-                  <option value="'Space Grotesk', sans-serif" selected>Space Grotesk</option>
-                  <option value="Inter, sans-serif">Inter</option>
-                  <option value="Arial, sans-serif">Arial</option>
-                  <option value="Georgia, serif">Georgia</option>
-                  <option value="'Courier New', monospace">Courier New</option>
-                  <option value="Impact, sans-serif">Impact</option>
-                  <option value="'Comic Sans MS', cursive">Comic Sans</option>
-                  <option value="'Noto Sans Sinhala', 'Space Grotesk', sans-serif">Noto Sans Sinhala (සිංහල)</option>
+                  <optgroup label="Poster display">
+                    <option value="'Space Grotesk', sans-serif" selected>Space Grotesk</option>
+                    <option value="Anton, 'Space Grotesk', sans-serif">Anton — bold poster headline</option>
+                    <option value="'Bebas Neue', 'Space Grotesk', sans-serif">Bebas Neue — tall condensed</option>
+                    <option value="'Archivo Black', 'Space Grotesk', sans-serif">Archivo Black — heavy poster</option>
+                    <option value="'Alfa Slab One', Georgia, serif">Alfa Slab One — slab poster</option>
+                    <option value="Bungee, 'Space Grotesk', sans-serif">Bungee — urban display</option>
+                    <option value="Righteous, 'Space Grotesk', sans-serif">Righteous — retro rounded</option>
+                  </optgroup>
+                  <optgroup label="Elegant / event">
+                    <option value="'Playfair Display', Georgia, serif">Playfair Display — elegant serif</option>
+                    <option value="'DM Serif Display', Georgia, serif">DM Serif Display — editorial</option>
+                    <option value="'Abril Fatface', Georgia, serif">Abril Fatface — chic poster</option>
+                    <option value="'Lobster', cursive">Lobster — script</option>
+                    <option value="Pacifico, cursive">Pacifico — retro script</option>
+                    <option value="Caveat, cursive">Caveat — handwritten</option>
+                  </optgroup>
+                  <optgroup label="Clean / body">
+                    <option value="Inter, sans-serif">Inter</option>
+                    <option value="Oswald, 'Space Grotesk', sans-serif">Oswald — condensed sans</option>
+                    <option value="Arial, sans-serif">Arial</option>
+                    <option value="Georgia, serif">Georgia</option>
+                    <option value="'Courier New', monospace">Courier New</option>
+                    <option value="Impact, sans-serif">Impact</option>
+                    <option value="'Comic Sans MS', cursive">Comic Sans</option>
+                  </optgroup>
+                  <optgroup label="සිංහල">
+                    <option value="'Noto Sans Sinhala', 'Space Grotesk', sans-serif">Noto Sans Sinhala (සිංහල)</option>
+                    <option value="'Noto Serif Sinhala', Georgia, serif">Noto Serif Sinhala — serif</option>
+                    <option value="'Abhaya Libre', Georgia, serif">Abhaya Libre — classic FM Abhaya</option>
+                    <option value="'Gemunu Libre', 'Space Grotesk', sans-serif">Gemunu Libre — modern sans</option>
+                    <option value="'Yaldevi', 'Space Grotesk', sans-serif">Yaldevi — condensed titles</option>
+                    <option value="'Maname', Georgia, serif">Maname — quirky text face</option>
+                    <option value="'Stick No Bills', 'Space Grotesk', sans-serif">Stick No Bills — stencil display</option>
+                  </optgroup>
                 </select>
               </label>
               <label>Text color <input type="color" data-qr="textColor" value="#000000"></label>
+              <label>Text case
+                <select data-qr="textCase">
+                  <option value="none" selected>As typed</option>
+                  <option value="upper">UPPERCASE</option>
+                  <option value="lower">lowercase</option>
+                </select>
+              </label>
+              <label>Text style
+                <select data-qr="textEffect">
+                  <option value="none" selected>Solid</option>
+                  <option value="outline">Outline only</option>
+                  <option value="shadow">Shadow</option>
+                </select>
+              </label>
               <label>Top text size
-                <input type="range" data-qr="topSize" min="20" max="90" step="1" value="44">
+                <input type="range" data-qr="topSize" min="20" max="120" step="1" value="44">
                 <span class="range-value" data-value-for="topSize"></span>
                 <span class="size-fit-note" data-fit-note="top"></span>
               </label>
               <label>Bottom text size
-                <input type="range" data-qr="bottomSize" min="20" max="110" step="1" value="64">
+                <input type="range" data-qr="bottomSize" min="20" max="140" step="1" value="64">
                 <span class="range-value" data-value-for="bottomSize"></span>
                 <span class="size-fit-note" data-fit-note="bottom"></span>
               </label>
               <label>Sub text size
-                <input type="range" data-qr="subSize" min="14" max="60" step="1" value="30">
+                <input type="range" data-qr="subSize" min="14" max="80" step="1" value="30">
                 <span class="range-value" data-value-for="subSize"></span>
                 <span class="size-fit-note" data-fit-note="sub"></span>
               </label>
@@ -426,6 +508,42 @@
                 <span class="range-value" data-value-for="frameRadius"></span>
               </label>
             </div>
+          </fieldset>
+
+          <fieldset class="card" style="margin-top:14px">
+            <legend>Print / poster export</legend>
+            <p class="muted qr-hint" style="margin-bottom:12px">
+              Size the export for real paper. Print the QR at least 2&nbsp;cm wide, and about
+              1/10 of the distance people will scan it from (a poster scanned from 1&nbsp;m
+              needs ≈10&nbsp;cm). 300&nbsp;DPI is print-safe.</p>
+            <div class="field-grid">
+              <label>Paper size
+                <select id="print-paper">
+                  <option value="a4" selected>A4 — 210 × 297 mm</option>
+                  <option value="a3">A3 — 297 × 420 mm</option>
+                  <option value="a2">A2 — 420 × 594 mm</option>
+                  <option value="a1">A1 — 594 × 841 mm</option>
+                  <option value="letter">US Letter — 8.5 × 11 in</option>
+                  <option value="tabloid">US Tabloid — 11 × 17 in</option>
+                  <option value="photo4x6">Photo 4 × 6 in</option>
+                  <option value="flyer5x7">Flyer 5 × 7 in</option>
+                </select>
+              </label>
+              <label>Print resolution
+                <select id="print-dpi">
+                  <option value="150">150 DPI — draft</option>
+                  <option value="300" selected>300 DPI — print</option>
+                  <option value="600">600 DPI — fine print</option>
+                </select>
+              </label>
+            </div>
+            <p class="muted" id="print-size-note" style="font-size:12px"></p>
+            <div class="preset-row">
+              <button class="btn" id="print-download-png" type="button">Download print PNG</button>
+            </div>
+            <p class="muted qr-hint">The print PNG keeps the poster proportions of the preview
+              (texts and frame included) at the chosen paper size, with the QR scaled up to
+              full print resolution — crisp modules, no upscaling blur.</p>
           </fieldset>
         </div>
       </div>

@@ -78,7 +78,10 @@ In `/admin`, open the **QR generator** tab (or go straight to
   contact, general) and the URL fills in automatically, or type any
   custom URL/text. Error-correction level and quiet-zone size included.
 - **Presets:** Classic, Godzilla dark, Godzilla iris, Minimal light,
-  Neon night, Sunset fade, Gold lux.
+  Neon night, Sunset fade, Gold lux — plus three full **poster
+  layouts**: Poster: event (elegant Playfair headline, gold border),
+  Poster: promo (dark card, Anton, gradient modules, shadowed text) and
+  Poster: bold (gold Bebas on near-black).
 - **Colors:** module, background, eye outer/inner, gradient modules
   (end color + angle), transparent background.
 - **Shapes:** module style (square, rounded, dots, diamond, bars, star,
@@ -110,6 +113,23 @@ In `/admin`, open the **QR generator** tab (or go straight to
   radius. Text sizes are measured against the shaped glyphs and fitted
   once, so the preview, the PNG and the SVG all show the same sizes and
   over-wide text scales down proportionally instead of being squashed.
+- **Poster typography:** 24 fonts in grouped lists — poster display
+  (Anton, Bebas Neue, Archivo Black, Alfa Slab One, Bungee, Righteous),
+  elegant/event (Playfair Display, DM Serif Display, Abril Fatface,
+  Lobster, Pacifico, Caveat), clean/body (Inter, Oswald, Space Grotesk,
+  Georgia, Courier New…) and Noto Sans Sinhala. Text **case** (as
+  typed / UPPER / lower) is applied before measuring, and a **text
+  style** effect (solid, outline-only, shadow) renders identically on
+  canvas, PNG and SVG. Bottom text can go up to 140 px and sub text to
+  80 px for poster-scale type.
+- **Print / poster export:** pick a paper size (A4, A3, A2, A1, US
+  Letter, US Tabloid, 4×6 and 5×7 photo/flyer) and DPI (150/300/600)
+  and download a print-ready PNG of the whole poster — texts, frame and
+  QR — at exact paper proportions. The note shows the pixel size and
+  how wide the QR prints in mm plus the distance it will scan from
+  (rule of thumb: the QR should be about 1/10 of the scan distance,
+  and never under 2 cm on paper). The regular PNG export now reaches
+  8192 px for large posters.
 - **Sinhala text:** type සිංහල in any text field — it renders shaped
   (conjuncts and vowel signs) in the preview, PNG and SVG. The **Noto
   Sans Sinhala** font is available in the font list, every other font
@@ -182,6 +202,58 @@ auto-fills, e.g. "Kandy shop counter" -> `kandy-shop-counter`), set a
   past scans in the stats, but printed copies will no longer resolve
   to its destination.
 - Clear all scan data does not delete saved QR designs.
+- **Every saved QR also appears immediately in the stats selector — even
+  with zero scans.** (The list is built from the saved QRs themselves, not
+  from scan rows, so a freshly made code shows up before anyone scans it.)
+
+### Traceback — identify a printed QR by scanning it (admin-only)
+
+Each saved QR carries a stable **trace id** (like `TR-a1b2c3d4`) that
+survives slug renames, shown in the saved list's **Trace** column.
+
+- **Tracing and editing are admin-only now.** A member of the public who
+  scans a `/t/…` trace link sees only the normal landing page — no QR
+  name, no claim form, nothing. When **you** scan it while logged into
+  `/admin` (same browser, the session cookie does the gating), the page
+  shows the QR's record: name, trace id, tracking slug, scan count.
+- In the admin panel's QR tab, the **Traceback lookup** box accepts a
+  trace id (or a pasted `/t/…` link): on a hit it loads that QR record
+  straight into the editor so you can fix its name and press Save QR.
+- The lookup is case-insensitive, so a lowercase scanned link and the
+  stored `TR-…` id match. Trace ids are unique (DB index) and are
+  assigned once at creation; renaming the QR never changes them, so old
+  prints keep tracing back forever.
+
+### Bulk field QRs — print a batch, stick them anywhere, claim on scan
+
+The QR tab's **Bulk field QRs** card creates a batch of 1–100 anonymous
+QRs, each with its own trace id, name "Unclaimed …", and a
+`<prefix>-<hex>` slug.
+
+- **Print the sticker sheet** (the Print button shows only the stickers,
+  black on white, cut lines between them, three per row for A4).
+- Stick them anywhere: walls, shops, events. Every sticker opens the
+  normal landing page when scanned, and the scan is tracked under the
+  QR's slug right away — the sticker works from the first public scan,
+  claimed or not.
+- Walk around with your phone later: scan a sticker **while logged into
+  `/admin`** and the page shows the claim form — type where you stuck it
+  ("Kandy bus stand") and press **Claim this QR**. The QR joins the
+  tracked list under that name, `claimed_at` is stamped, and the
+  **Unclaimed** badge disappears from the saved list.
+- Renaming later (from the claim form or the panel) keeps the first
+  claim time; the trace id never changes.
+
+### Sinhala fonts
+
+The font list now has seven Sinhala-capable families: **Noto Sans
+Sinhala** (clean sans), **Noto Serif Sinhala** (serif), **Abhaya Libre**
+(the classic FM Abhaya newspaper face), **Gemunu Libre** (modern sans),
+**Yaldevi** (condensed, for titles), **Maname** (quirky text face) and
+**Stick No Bills** (stencil display). Any Sinhala text renders shaped
+(conjuncts, vowel signs) in preview, PNG and SVG; picking a Sinhala
+family also styles Latin text with the same face. Non-Sinhala fonts
+still fall back to Noto Sans Sinhala for සිංහල glyphs automatically.
 
 ## Admin panel
 
@@ -192,6 +264,9 @@ Go to `https://YOUR-DOMAIN/admin`, enter `ADMIN_PASSWORD`. You get:
   scan count. Pick one and the whole dashboard — totals, trend, every
   breakdown, and recent scans — filters to that QR alone. The **View**
   button on any row in "By QR code" does the same in one click.
+  Saved QRs appear even with zero scans; per-QR counts come from
+  pre-aggregated subqueries, so scans and clicks no longer multiply
+  each other's counts.
 - A daily **scan trend chart** (scans + unique scanners, last 7/30/90
   days) for the selected QR or all QRs, with busiest-day summary.
 - Totals: scans, unique scanners, today / 7 days / 30 days, button

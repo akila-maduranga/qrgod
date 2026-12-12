@@ -32,6 +32,8 @@ export function getSql() {
 }
 
 // Creates the tables on first use, so there is no migration step to run.
+// Column adds are guarded with IF NOT EXISTS so an existing deployment is
+// migrated in place on the next request after upgrading.
 export async function ensureSchema(sql) {
   if (!schemaReady) {
     schemaReady = (async () => {
@@ -76,14 +78,35 @@ export async function ensureSchema(sql) {
           created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
           updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
         )`;
+      // Traceback: stable per-QR identifier that survives slug renames, so a
+      // scanned printed code can always be traced back to its saved QR.
+      await sql`ALTER TABLE saved_qrs ADD COLUMN IF NOT EXISTS trace_id TEXT`;
+      await sql`
+        UPDATE saved_qrs SET trace_id = 'TR-' || lower(substr(md5(random()::text), 1, 8))
+        WHERE trace_id IS NULL`;
+      await sql`CREATE UNIQUE INDEX IF NOT EXISTS saved_qrs_trace_id_idx ON saved_qrs (trace_id)`;
+      // Field claiming: a bulk-printed sticker is anonymous until an admin
+      // scans it in the field and gives it a location name; claimed_at marks
+      // that moment (NULL = still unclaimed, shows a badge in the panel).
+      await sql`ALTER TABLE saved_qrs ADD COLUMN IF NOT EXISTS claimed_at TIMESTAMPTZ`;
+      // Campaign lookups: every stats query filters scans/clicks by campaign.
       await sql`CREATE INDEX IF NOT EXISTS scans_created_at_idx ON scans (created_at DESC)`;
+      await sql`CREATE INDEX IF NOT EXISTS scans_campaign_idx ON scans (campaign)`;
       await sql`CREATE INDEX IF NOT EXISTS clicks_session_idx ON clicks (session_id)`;
+      await sql`CREATE INDEX IF NOT EXISTS clicks_campaign_idx ON clicks (campaign)`;
     })().catch((err) => {
       schemaReady = null; // allow retry on the next request
       throw err;
     });
   }
   return schemaReady;
+}
+
+// New trace ids for saved QRs: TR- + 8 hex chars, collision-checked by the
+// unique index (the caller retries on 23505 if it ever hit).
+export function newTraceId() {
+  const bytes = createHmac("sha256", String(Math.random())).update("trace").digest("hex");
+  return `TR-${bytes.slice(0, 8)}`;
 }
 
 // ---- Admin auth -----------------------------------------------------------

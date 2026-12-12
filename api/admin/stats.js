@@ -39,27 +39,52 @@ export default async function handler(req, res) {
   try {
     await ensureSchema(sql);
 
-    // The list of every QR that exists (saved or built-in with scans),
-    // with per-QR detail, for the dashboard's QR selector.
+    // The list of every QR that exists for the dashboard's selector:
+    //   1. every SAVED QR (made in the generator) — even with zero scans,
+    //      so a freshly made code shows immediately;
+    //   2. built-in campaigns (general/card/...) that have scans but no
+    //      saved record.
+    // scan/click stats are pre-aggregated in subqueries to avoid row
+    // multiplication from a naive double LEFT JOIN.
     const qrs = await sql`
-      SELECT s.campaign AS slug, q.name AS qr_name,
-             COUNT(*)::int AS scans,
-             COUNT(DISTINCT s.visitor_hash)::int AS unique_visitors,
-             COUNT(*) FILTER (
-               WHERE s.created_at >= now() - interval '1 day'
-             )::int AS scans_24h,
-             COUNT(*) FILTER (
-               WHERE s.created_at >= now() - interval '7 days'
-             )::int AS scans_7d,
-             COUNT(*) FILTER (
-               WHERE s.created_at >= now() - interval '30 days'
-             )::int AS scans_30d,
-             MIN(s.created_at) AS first_scan_at,
-             MAX(s.created_at) AS last_scan_at
-      FROM scans s
-      LEFT JOIN saved_qrs q ON q.slug = s.campaign
-      GROUP BY s.campaign, q.name
-      ORDER BY scans DESC`;
+      WITH scan_stats AS (
+        SELECT campaign,
+               COUNT(*)::int AS scans,
+               COUNT(DISTINCT visitor_hash)::int AS unique_visitors,
+               COUNT(*) FILTER (WHERE created_at >= now() - interval '1 day')::int AS scans_24h,
+               COUNT(*) FILTER (WHERE created_at >= now() - interval '7 days')::int AS scans_7d,
+               COUNT(*) FILTER (WHERE created_at >= now() - interval '30 days')::int AS scans_30d,
+               MIN(created_at) AS first_scan_at,
+               MAX(created_at) AS last_scan_at
+        FROM scans GROUP BY campaign
+      ),
+      click_stats AS (
+        SELECT campaign, COUNT(*)::int AS clicks FROM clicks GROUP BY campaign
+      ),
+      builtins AS (
+        SELECT campaign FROM scan_stats
+        WHERE campaign NOT IN (SELECT slug FROM saved_qrs)
+      )
+      SELECT q.slug AS slug, q.name AS qr_name, q.trace_id, q.destination,
+             COALESCE(s.scans, 0)::int AS scans,
+             COALESCE(s.unique_visitors, 0)::int AS unique_visitors,
+             COALESCE(s.scans_24h, 0)::int AS scans_24h,
+             COALESCE(s.scans_7d, 0)::int AS scans_7d,
+             COALESCE(s.scans_30d, 0)::int AS scans_30d,
+             COALESCE(c.clicks, 0)::int AS clicks,
+             s.first_scan_at, s.last_scan_at, q.updated_at
+      FROM saved_qrs q
+      LEFT JOIN scan_stats s ON s.campaign = q.slug
+      LEFT JOIN click_stats c ON c.campaign = q.slug
+      UNION ALL
+      SELECT b.campaign AS slug, NULL AS qr_name, NULL AS trace_id, NULL AS destination,
+             s.scans, s.unique_visitors, s.scans_24h, s.scans_7d, s.scans_30d,
+             COALESCE(c.clicks, 0)::int AS clicks,
+             s.first_scan_at, s.last_scan_at, NULL AS updated_at
+      FROM builtins b
+      JOIN scan_stats s ON s.campaign = b.campaign
+      LEFT JOIN click_stats c ON c.campaign = b.campaign
+      ORDER BY scans DESC, updated_at DESC NULLS LAST`;
 
     const [totals] = await sql`
       SELECT
